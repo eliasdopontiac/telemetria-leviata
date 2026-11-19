@@ -1,0 +1,60 @@
+<Application x:Class="FardriverPro.Ui.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Application.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <ResourceDictionary>
+                    <!-- Tokens Joule (fallback escuro antes do Theme.Apply) -->
+                    <SolidColorBrush x:Key="Window.Tint" Color="#FF1C1C1C" />
+                    <SolidColorBrush x:Key="Window.Stroke" Color="#FF2E2E2E" />
+                    <SolidColorBrush x:Key="Card.Fill" Color="#FF262626" />
+                    <SolidColorBrush x:Key="Card.Stroke" Color="#FF2E2E2E" />
+                    <SolidColorBrush x:Key="Card.FillHover" Color="#FF2D2D2D" />
+                    <SolidColorBrush x:Key="Tile.Fill" Color="#FF2F2F2F" />
+                    <SolidColorBrush x:Key="Text.Primary" Color="#FFFFFFFF" />
+                    <SolidColorBrush x:Key="Text.Secondary" Color="#FFC8C8C8" />
+                    <SolidColorBrush x:Key="Text.Tertiary" Color="#FF9D9D9D" />
+                    <SolidColorBrush x:Key="Divider" Color="#FF2E2E2E" />
+                    <SolidColorBrush x:Key="Level.Track" Color="#FF3A3A3A" />
+                    <SolidColorBrush x:Key="Level.Stale" Color="#FF6B6B6B" />
+                    <SolidColorBrush x:Key="Button.Fill" Color="#FF2A2A2A" />
+                    <SolidColorBrush x:Key="Segment.Selected" Color="#FF3A3A3A" />
+                    <SolidColorBrush x:Key="Slider.Thumb" Color="#FF454545" />
+
+                    <SolidColorBrush x:Key="Accent" Color="#FFFFC21F" />
+                    <SolidColorBrush x:Key="Accent.Foreground" Color="#FF161616" />
+                    <SolidColorBrush x:Key="Accent.Text" Color="#FFFFC21F" />
+                    <SolidColorBrush x:Key="Brand.Dot" Color="#FFFFC21F" />
+                    <SolidColorBrush x:Key="Level.Fill" Color="#FFE6E6E6" />
+                    <SolidColorBrush x:Key="Level.Alert" Color="#FFFF99A4" />
+                    <SolidColorBrush x:Key="Level.Full" Color="#FFC8E05A" />
+                    <Color x:Key="Ember.Color">#FFFFC21F</Color>
+                    <SolidColorBrush x:Key="Ember" Color="#FFFFC21F" />
+                    <SolidColorBrush x:Key="Ember.Alert" Color="#FFFF99A4" />
+                    <SolidColorBrush x:Key="Level.TrackFade" Color="#FF3A3A3A" />
+
+                    <!-- Aliases estruturais -->
+                    <SolidColorBrush x:Key="BgBrush" Color="#1C1C1C" />
+                    <SolidColorBrush x:Key="SurfaceBrush" Color="#222222" />
+                    <SolidColorBrush x:Key="SidebarBrush" Color="#181818" />
+                    <SolidColorBrush x:Key="CardBrush" Color="#262626" />
+                    <SolidColorBrush x:Key="CardHoverBrush" Color="#2D2D2D" />
+                    <SolidColorBrush x:Key="InputBgBrush" Color="#1E1E1E" />
+                    <SolidColorBrush x:Key="SubtleBgBrush" Color="#2F2F2F" />
+                    <SolidColorBrush x:Key="BorderBrushToken" Color="#2E2E2E" />
+                    <SolidColorBrush x:Key="BorderFocusBrush" Color="#FFC21F" />
+                    <SolidColorBrush x:Key="SelectionBgBrush" Color="#36FFC21F" />
+                    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#FFFFFF" />
+                    <SolidColorBrush x:Key="TextMutedBrush" Color="#9D9D9D" />
+                    <SolidColorBrush x:Key="AccentBrush" Color="#FFC21F" />
+                    <SolidColorBrush x:Key="SuccessBrush" Color="#C8E05A" />
+                    <SolidColorBrush x:Key="WarningBrush" Color="#FFC21F" />
+                    <SolidColorBrush x:Key="DangerBrush" Color="#FF99A4" />
+                    <SolidColorBrush x:Key="InfoBrush" Color="#FFC21F" />
+                </ResourceDictionary>
+                <ResourceDictionary Source="pack://application:,,,/FardriverPro;component/Styles/Controls.xaml" />
+            </ResourceDictionary.MergedDictionaries>
+        </ResourceDictionary>
+    </Application.Resources>
+</Application>

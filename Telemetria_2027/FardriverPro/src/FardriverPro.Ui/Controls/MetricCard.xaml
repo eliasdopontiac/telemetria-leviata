@@ -1,0 +1,119 @@
+<UserControl x:Class="FardriverPro.Ui.Controls.MetricCard"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:FardriverPro.Ui"
+             xmlns:controls="clr-namespace:FardriverPro.Ui.Controls">
+    <Border x:Name="CardBorder"
+            ui:Motion.Hover="{DynamicResource Card.FillHover}"
+            ui:Motion.Press="0.985"
+            Background="{DynamicResource Card.Fill}"
+            BorderBrush="{DynamicResource Card.Stroke}"
+            BorderThickness="1"
+            CornerRadius="6"
+            Padding="14,11,14,12">
+        <Grid>
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="Auto" />
+            </Grid.RowDefinitions>
+
+            <!-- Linha 0: TileBox / RingArc + Título completo -->
+            <Grid Grid.Row="0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+
+                <Grid Grid.Column="0" Width="28" Height="28" Margin="0,0,9,0" VerticalAlignment="Center">
+                    <Border x:Name="TileContainer"
+                            CornerRadius="6"
+                            Background="{DynamicResource Tile.Fill}">
+                        <Viewbox Width="15" Height="15">
+                            <Path x:Name="IconPath"
+                                  Style="{StaticResource Glyph}"
+                                  Stroke="{DynamicResource Text.Secondary}" />
+                        </Viewbox>
+                    </Border>
+                    <controls:RingArc x:Name="RingIndicator"
+                                      Width="28"
+                                      Height="28"
+                                      StrokeWidth="2.5"
+                                      Stroke="{DynamicResource Ember}"
+                                      Track="{DynamicResource Level.TrackFade}"
+                                      Visibility="Collapsed" />
+                </Grid>
+
+                <TextBlock x:Name="TitleText"
+                           Grid.Column="1"
+                           FontSize="12"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource Text.Secondary}"
+                           TextTrimming="CharacterEllipsis" />
+            </Grid>
+
+            <!-- Linha 1: Valor tabular grande à esquerda + Badge de delta à direita -->
+            <Grid Grid.Row="1" Margin="0,8,0,0">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Bottom">
+                    <TextBlock x:Name="ValueText"
+                               FontFamily="Segoe UI Variable Display, Segoe UI"
+                               FontSize="24"
+                               FontWeight="SemiBold"
+                               Typography.NumeralAlignment="Tabular"
+                               Foreground="{DynamicResource Text.Primary}"
+                               VerticalAlignment="Bottom"
+                               Text="—" />
+                    <TextBlock x:Name="UnitText"
+                               FontSize="12"
+                               FontWeight="SemiBold"
+                               Margin="4,0,0,4"
+                               VerticalAlignment="Bottom"
+                               Foreground="{DynamicResource Text.Tertiary}" />
+                </StackPanel>
+
+                <Border x:Name="DeltaBadge"
+                        Grid.Column="1"
+                        CornerRadius="4"
+                        Padding="6,2"
+                        Margin="6,0,0,3"
+                        VerticalAlignment="Bottom"
+                        Visibility="Collapsed">
+                    <TextBlock x:Name="DeltaText"
+                               FontSize="10.5"
+                               FontWeight="SemiBold"
+                               Typography.NumeralAlignment="Tabular" />
+                </Border>
+            </Grid>
+
+            <!-- Linha 2: Barra de nível Brasa (4 px com gradiente Ember / TrackFade) -->
+            <Border Grid.Row="2"
+                    Margin="0,9,0,0"
+                    Height="4"
+                    CornerRadius="2"
+                    Background="{DynamicResource Level.TrackFade}">
+                <Grid x:Name="BarHost" ClipToBounds="True">
+                    <Border x:Name="FillBar"
+                            HorizontalAlignment="Left"
+                            Width="0"
+                            Height="4"
+                            CornerRadius="2"
+                            Background="{DynamicResource Ember}">
+                        <Border.Effect>
+                            <DropShadowEffect x:Name="BarGlow"
+                                              ShadowDepth="0"
+                                              BlurRadius="6"
+                                              Color="{DynamicResource Ember.Color}"
+                                              Opacity="0.45" />
+                        </Border.Effect>
+                    </Border>
+                </Grid>
+            </Border>
+        </Grid>
+    </Border>
+</UserControl>

@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>FardriverPro.Core</RootNamespace>
+    <AssemblyName>FardriverPro.Core</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Reports\Assets\chart.umd.min.js" Condition="Exists('Reports\Assets\chart.umd.min.js')" />
+    <EmbeddedResource Include="Reports\Assets\logo.png" Condition="Exists('Reports\Assets\logo.png')" />
+  </ItemGroup>
+</Project>

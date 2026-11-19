@@ -1,0 +1,43 @@
+<UserControl x:Class="FardriverPro.Ui.Views.DataCollectionView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:FardriverPro.Ui">
+    <Grid Margin="20,16,20,18">
+        <Border Background="{DynamicResource Card.Fill}"
+                BorderBrush="{DynamicResource Card.Stroke}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="24"
+                VerticalAlignment="Top">
+            <StackPanel>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                    <Border Style="{StaticResource TileBox}" Width="38" Height="38" Margin="0,0,12,0">
+                        <Viewbox Width="20" Height="20">
+                            <Path Style="{StaticResource Glyph}" Data="{x:Static ui:Icons.Tachometer}" Stroke="{DynamicResource Accent.Text}" />
+                        </Viewbox>
+                    </Border>
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="Coleta de Dados de Aceleração (2048 amostras)"
+                                   FontFamily="Segoe UI Variable Display, Segoe UI"
+                                   FontSize="18"
+                                   FontWeight="SemiBold"
+                                   Foreground="{DynamicResource Text.Primary}" />
+                        <TextBlock Text="Recurso planejado para a Fase 5 (v2)" Style="{StaticResource Caption}" />
+                    </StackPanel>
+                </StackPanel>
+
+                <TextBlock Text="{Binding StatusNotice}"
+                           TextWrapping="Wrap"
+                           Margin="0,14,0,0"
+                           FontSize="13"
+                           LineHeight="19"
+                           Foreground="{DynamicResource Text.Secondary}" />
+                <Button Content="Iniciar Coleta (Disponível na Fase 5)"
+                        IsEnabled="False"
+                        HorizontalAlignment="Left"
+                        Margin="0,16,0,0"
+                        Style="{StaticResource PrimaryButtonStyle}" />
+            </StackPanel>
+        </Border>
+    </Grid>
+</UserControl>

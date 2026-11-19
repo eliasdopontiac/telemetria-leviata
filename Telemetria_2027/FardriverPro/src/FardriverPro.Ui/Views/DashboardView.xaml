@@ -1,0 +1,199 @@
+<UserControl x:Class="FardriverPro.Ui.Views.DashboardView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:ui="clr-namespace:FardriverPro.Ui"
+             xmlns:controls="clr-namespace:FardriverPro.Ui.Controls"
+             xmlns:scott="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF">
+    <Grid Margin="20,16,20,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- Cabeçalho -->
+        <Grid Grid.Row="0" Margin="0,0,0,14">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="Auto" />
+            </Grid.ColumnDefinitions>
+
+            <StackPanel Grid.Column="0">
+                <TextBlock Text="Painel de Telemetria Fardriver"
+                           FontFamily="Segoe UI Variable Display, Segoe UI"
+                           FontSize="22"
+                           FontWeight="SemiBold"
+                           Foreground="{DynamicResource Text.Primary}" />
+                <TextBlock Text="Bancada de Testes — Leviatã UEA · Arquitetura ND72450"
+                           Style="{StaticResource Caption}"
+                           Margin="0,2,0,0" />
+            </StackPanel>
+
+            <StackPanel Grid.Column="1" HorizontalAlignment="Right" VerticalAlignment="Center">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,0,0,7">
+                    <controls:HallSensorsControl HallA="{Binding HallA}"
+                                                 HallB="{Binding HallB}"
+                                                 HallC="{Binding HallC}"
+                                                 Margin="0,0,14,0" />
+                    <TextBlock Text="{Binding ErrorStatusText}"
+                               FontWeight="SemiBold"
+                               FontSize="12"
+                               VerticalAlignment="Center">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock">
+                                <Setter Property="Foreground" Value="{DynamicResource Text.Tertiary}" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding IsErrorActive}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Level.Alert}" />
+                                    </DataTrigger>
+                                    <DataTrigger Binding="{Binding IsHealthyOnline}" Value="True">
+                                        <Setter Property="Foreground" Value="{DynamicResource Level.Full}" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                    <controls:StatusPill Label="MARCHA" IsActive="{Binding Forward}" Tone="Healthy" Margin="0,0,6,0" />
+                    <controls:StatusPill Label="RÉ" IsActive="{Binding Reverse}" Tone="Accent" Margin="0,0,6,0" />
+                    <controls:StatusPill Label="FREIO" IsActive="{Binding Brake}" Tone="Alert" Margin="0,0,6,0" />
+                    <controls:StatusPill Label="MOVER" IsActive="{Binding Motion}" Tone="Accent" />
+                </StackPanel>
+            </StackPanel>
+        </Grid>
+
+        <!-- Banner de Sem Dado / Stale -->
+        <controls:StaleBanner Grid.Row="1"
+                              Margin="0,0,0,12"
+                              IsBannerVisible="{Binding IsStale}"
+                              BannerMessage="{Binding StaleBannerMessage}" />
+
+        <!-- Linha 1 de KPIs (5 cards Joule com RingArc nos principais e barra Brasa em todos) -->
+        <UniformGrid Grid.Row="2" Columns="5" Margin="0,0,0,10">
+            <controls:MetricCard Title="Rotação (Motor)" Unit="RPM"
+                                 Icon="{x:Static ui:Icons.Tachometer}"
+                                 ShowRing="True"
+                                 DisplayValue="{Binding RpmDisplay}"
+                                 DeltaDisplay="{Binding RpmDelta}"
+                                 DeltaSign="{Binding RpmDeltaSign}"
+                                 Fraction="{Binding RpmFraction}"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Tensão" Unit="V"
+                                 Icon="{x:Static ui:Icons.Bolt}"
+                                 DisplayValue="{Binding VoltageDisplay}"
+                                 DeltaDisplay="{Binding VoltageDelta}"
+                                 DeltaSign="{Binding VoltageDeltaSign}"
+                                 Fraction="{Binding VoltageFraction}"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Corrente Linha" Unit="A"
+                                 Icon="{x:Static ui:Icons.Wave}"
+                                 DisplayValue="{Binding CurrentDisplay}"
+                                 DeltaDisplay="{Binding CurrentDelta}"
+                                 DeltaSign="{Binding CurrentDeltaSign}"
+                                 Fraction="{Binding CurrentFraction}"
+                                 IsPositiveGood="False"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Potência" Unit="W"
+                                 Icon="{x:Static ui:Icons.Bolt}"
+                                 DisplayValue="{Binding PowerDisplay}"
+                                 DeltaDisplay="{Binding PowerDelta}"
+                                 DeltaSign="{Binding PowerDeltaSign}"
+                                 Fraction="{Binding PowerFraction}"
+                                 IsPositiveGood="False"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Bateria (SOC)" Unit="%"
+                                 Icon="{x:Static ui:Icons.Battery}"
+                                 ShowRing="True"
+                                 DisplayValue="{Binding SocDisplay}"
+                                 Fraction="{Binding SocFraction}"
+                                 IsStale="{Binding IsStale}" />
+        </UniformGrid>
+
+        <!-- Linha 2 de KPIs -->
+        <UniformGrid Grid.Row="3" Columns="5" Margin="0,0,0,14">
+            <controls:MetricCard Title="Torque" Unit="N·m"
+                                 Icon="{x:Static ui:Icons.Torque}"
+                                 DisplayValue="{Binding TorqueDisplay}"
+                                 DeltaDisplay="{Binding TorqueDelta}"
+                                 DeltaSign="{Binding TorqueDeltaSign}"
+                                 Fraction="{Binding TorqueFraction}"
+                                 IsPositiveGood="False"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Temp. Motor" Unit="°C"
+                                 Icon="{x:Static ui:Icons.Thermometer}"
+                                 DisplayValue="{Binding MotorTempDisplay}"
+                                 Fraction="{Binding MotorTempFraction}"
+                                 IsAlert="{Binding MotorTempAlert}"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Temp. Controladora" Unit="°C"
+                                 Icon="{x:Static ui:Icons.Thermometer}"
+                                 DisplayValue="{Binding MosfetTempDisplay}"
+                                 Fraction="{Binding MosfetTempFraction}"
+                                 IsAlert="{Binding MosfetTempAlert}"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Acelerador" Unit="V"
+                                 Icon="{x:Static ui:Icons.Throttle}"
+                                 DisplayValue="{Binding ThrottleDisplay}"
+                                 Fraction="{Binding ThrottleFraction}"
+                                 IsStale="{Binding IsStale}"
+                                 Margin="0,0,8,0" />
+            <controls:MetricCard Title="Offset de Fase" Unit="°"
+                                 Icon="{x:Static ui:Icons.Phase}"
+                                 DisplayValue="{Binding PhaseOffsetDisplay}"
+                                 Fraction="{Binding PhaseOffsetFraction}"
+                                 IsStale="{Binding IsStale}" />
+        </UniformGrid>
+
+        <!-- Gráficos em tempo real (janela deslizante de 10 s) -->
+        <Grid Grid.Row="4">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="Auto" />
+                <RowDefinition Height="*" />
+            </Grid.RowDefinitions>
+
+            <TextBlock Grid.Row="0"
+                       Text="Análise de Desempenho em Tempo Real · janela de 10 s"
+                       FontSize="13.5"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource Text.Secondary}"
+                       Margin="0,0,0,8" />
+
+            <UniformGrid Grid.Row="1" Columns="3">
+                <Border Background="{DynamicResource Card.Fill}"
+                        BorderBrush="{DynamicResource Card.Stroke}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8"
+                        Margin="0,0,8,0">
+                    <scott:WpfPlot x:Name="PlotVoltage" MinHeight="210" />
+                </Border>
+                <Border Background="{DynamicResource Card.Fill}"
+                        BorderBrush="{DynamicResource Card.Stroke}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8"
+                        Margin="0,0,8,0">
+                    <scott:WpfPlot x:Name="PlotCurrent" MinHeight="210" />
+                </Border>
+                <Border Background="{DynamicResource Card.Fill}"
+                        BorderBrush="{DynamicResource Card.Stroke}"
+                        BorderThickness="1"
+                        CornerRadius="6"
+                        Padding="8">
+                    <scott:WpfPlot x:Name="PlotRpm" MinHeight="210" />
+                </Border>
+            </UniformGrid>
+        </Grid>
+    </Grid>
+</UserControl>

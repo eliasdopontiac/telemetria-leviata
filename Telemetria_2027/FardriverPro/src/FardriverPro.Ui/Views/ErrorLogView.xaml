@@ -1,0 +1,50 @@
+<UserControl x:Class="FardriverPro.Ui.Views.ErrorLogView"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    <Grid Margin="20,16,20,18">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <StackPanel Grid.Row="0" Margin="0,0,0,12">
+            <TextBlock Text="Histórico de Erros da Sessão"
+                       FontFamily="Segoe UI Variable Display, Segoe UI"
+                       FontSize="20"
+                       FontWeight="SemiBold"
+                       Foreground="{DynamicResource Text.Primary}" />
+            <TextBlock Text="{Binding SummaryText}"
+                       Style="{StaticResource Caption}"
+                       Margin="0,2,0,0" />
+        </StackPanel>
+
+        <Border Grid.Row="1"
+                Background="{DynamicResource Card.Fill}"
+                BorderBrush="{DynamicResource Card.Stroke}"
+                BorderThickness="1"
+                CornerRadius="12"
+                Padding="8">
+            <ListBox ItemsSource="{Binding Entries}"
+                     Background="Transparent"
+                     BorderThickness="0"
+                     FontFamily="Consolas"
+                     FontSize="12">
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <TextBlock Text="{Binding FormattedLine}"
+                                   Foreground="{DynamicResource Level.Alert}"
+                                   Padding="6,4" />
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+        </Border>
+
+        <Button Grid.Row="2"
+                Content="Limpar Histórico"
+                Command="{Binding ClearCommand}"
+                HorizontalAlignment="Left"
+                Margin="0,12,0,0"
+                Style="{StaticResource PrimaryButtonStyle}" />
+    </Grid>
+</UserControl>
