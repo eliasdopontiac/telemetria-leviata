@@ -25,7 +25,9 @@
                     <SolidColorBrush x:Key="Accent" Color="#FFFFC21F" />
                     <SolidColorBrush x:Key="Accent.Foreground" Color="#FF161616" />
                     <SolidColorBrush x:Key="Accent.Text" Color="#FFFFC21F" />
-                    <SolidColorBrush x:Key="Brand.Dot" Color="#FFFFC21F" />
+                    <SolidColorBrush x:Key="Action.Primary" Color="#FFFF6705" />
+                    <SolidColorBrush x:Key="Action.PrimaryText" Color="#FF040B1A" />
+                    <SolidColorBrush x:Key="Brand.Dot" Color="#FFFF6705" />
                     <SolidColorBrush x:Key="Level.Fill" Color="#FFE6E6E6" />
                     <SolidColorBrush x:Key="Level.Alert" Color="#FFFF99A4" />
                     <SolidColorBrush x:Key="Level.Full" Color="#FFC8E05A" />

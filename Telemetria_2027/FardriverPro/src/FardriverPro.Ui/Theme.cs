@@ -30,54 +30,53 @@ public sealed record ThemePalette(
     Color PlotRpm);
 
 /// <summary>
-/// Design tokens **Leviatã 2027 — Naval &amp; Solar Telemetry** sobre a engenharia visual do Joule:
-/// ardósia abissal/naval (#0B111E / #111A2E) no escuro de bancada, branco técnico (#F1F5F9 / #FFFFFF) no claro de pista,
-/// ciano/cobalto de propulsão (#38BDF8 / #0284C7), âmbar solar (#FBBF24 / #D97706), esmeralda náutico e coral-rubi.
+/// Paleta do site Leviatã e da estação de telemetria para a interface desktop.
+/// O laranja destaca a marca e as ações principais. O azul indica foco e dados.
 /// </summary>
 public static class Theme
 {
-    private static readonly Dictionary<string, (string Dark, string Light)> JouleTokens = new()
+    private static readonly Dictionary<string, (string Dark, string Light)> ThemeTokens = new()
     {
-        ["Window.Tint"] = ("#FF0B111E", "#FFF1F5F9"),
-        ["Window.Stroke"] = ("#FF1E2D4A", "#FFCBD5E1"),
-        ["Card.Fill"] = ("#FF111A2E", "#FFFFFFFF"),
-        ["Card.Stroke"] = ("#FF1E2D4A", "#FFD8E2EE"),
-        ["Card.FillHover"] = ("#FF16223B", "#FFF8FAFC"),
-        ["Tile.Fill"] = ("#FF17243D", "#FFE6F0FA"),
+        ["Window.Tint"] = ("#FF040B1A", "#FFF1F5F9"),
+        ["Window.Stroke"] = ("#FF172A46", "#FFCBD5E1"),
+        ["Card.Fill"] = ("#FF071226", "#FFFFFFFF"),
+        ["Card.Stroke"] = ("#FF172A46", "#FFD8E2EE"),
+        ["Card.FillHover"] = ("#FF0B1A36", "#FFF8FAFC"),
+        ["Tile.Fill"] = ("#FF0B1A36", "#FFE6F0FA"),
         ["Text.Primary"] = ("#FFF8FAFC", "#FF0F172A"),
         ["Text.Secondary"] = ("#FFCBD5E1", "#FF334155"),
-        ["Text.Tertiary"] = ("#FF7C90B0", "#FF64748B"),
-        ["Divider"] = ("#FF1E2D4A", "#FFD8E2EE"),
+        ["Text.Tertiary"] = ("#FF93A4C3", "#FF64748B"),
+        ["Divider"] = ("#FF172A46", "#FFD8E2EE"),
         ["Level.Track"] = ("#FF1D2C4B", "#FFCBD5E1"),
         ["Level.Stale"] = ("#FF526585", "#FF94A3B8"),
-        ["Button.Fill"] = ("#FF142038", "#FFFFFFFF"),
-        ["Segment.Selected"] = ("#FF1E3054", "#FFFFFFFF"),
-        ["Slider.Thumb"] = ("#FF38BDF8", "#FF0284C7"),
+        ["Button.Fill"] = ("#FF0B1A36", "#FFFFFFFF"),
+        ["Segment.Selected"] = ("#FF17345F", "#FFFFFFFF"),
+        ["Slider.Thumb"] = ("#FF3FB0FE", "#FF0284C7"),
     };
 
     public static readonly ThemePalette DarkPalette = new(
         IsDark: true,
-        Background: Color.FromRgb(0x0B, 0x11, 0x1E),
-        Surface: Color.FromRgb(0x0F, 0x17, 0x2A),
-        Sidebar: Color.FromRgb(0x08, 0x0D, 0x17),
-        Card: Color.FromRgb(0x11, 0x1A, 0x2E),
-        CardHover: Color.FromRgb(0x16, 0x22, 0x3B),
-        InputBg: Color.FromRgb(0x0D, 0x15, 0x26),
-        SubtleBg: Color.FromRgb(0x17, 0x24, 0x3D),
-        Border: Color.FromRgb(0x1E, 0x2D, 0x4A),
-        BorderFocus: Color.FromRgb(0x38, 0xBD, 0xF8),
-        SelectionBg: Color.FromArgb(0x38, 0x38, 0xBD, 0xF8),
+        Background: Color.FromRgb(0x04, 0x0B, 0x1A),
+        Surface: Color.FromRgb(0x07, 0x12, 0x26),
+        Sidebar: Color.FromRgb(0x02, 0x07, 0x12),
+        Card: Color.FromRgb(0x07, 0x12, 0x26),
+        CardHover: Color.FromRgb(0x0B, 0x1A, 0x36),
+        InputBg: Color.FromRgb(0x04, 0x0B, 0x1A),
+        SubtleBg: Color.FromRgb(0x0B, 0x1A, 0x36),
+        Border: Color.FromRgb(0x17, 0x2A, 0x46),
+        BorderFocus: Color.FromRgb(0x3F, 0xB0, 0xFE),
+        SelectionBg: Color.FromArgb(0x38, 0x3F, 0xB0, 0xFE),
         TextPrimary: Color.FromRgb(0xF8, 0xFA, 0xFC),
-        TextMuted: Color.FromRgb(0x7C, 0x90, 0xB0),
-        Accent: Color.FromRgb(0x38, 0xBD, 0xF8),
+        TextMuted: Color.FromRgb(0x93, 0xA4, 0xC3),
+        Accent: Color.FromRgb(0x3F, 0xB0, 0xFE),
         Success: Color.FromRgb(0x34, 0xD3, 0x99),
         Warning: Color.FromRgb(0xFB, 0xBF, 0x24),
         Danger: Color.FromRgb(0xFB, 0x71, 0x85),
-        Info: Color.FromRgb(0x38, 0xBD, 0xF8),
+        Info: Color.FromRgb(0x3F, 0xB0, 0xFE),
         PlotGrid: Color.FromArgb(0x26, 0x94, 0xA3, 0xB8),
         PlotVoltage: Color.FromRgb(0xFB, 0xBF, 0x24),
         PlotCurrent: Color.FromRgb(0xFB, 0x71, 0x85),
-        PlotRpm: Color.FromRgb(0x38, 0xBD, 0xF8));
+        PlotRpm: Color.FromRgb(0x3F, 0xB0, 0xFE));
 
     public static readonly ThemePalette LightPalette = new(
         IsDark: false,
@@ -124,14 +123,16 @@ public static class Theme
         var res = Application.Current?.Resources;
         if (res is not null)
         {
-            // Tokens semânticos Leviatã 2027 (estrutura Joule + Naval & Solar Telemetry)
-            foreach (var (key, pair) in JouleTokens)
+            // Recursos compartilhados entre as telas.
+            foreach (var (key, pair) in ThemeTokens)
                 res[key] = Brush(useDark ? pair.Dark : pair.Light);
 
-            res["Accent"] = Brush(useDark ? "#FF38BDF8" : "#FF0284C7");
+            res["Accent"] = Brush(useDark ? "#FF3FB0FE" : "#FF0284C7");
             res["Accent.Foreground"] = Brush(useDark ? "#FF06101E" : "#FFFFFFFF");
-            res["Accent.Text"] = Brush(useDark ? "#FF38BDF8" : "#FF0369A1");
-            res["Brand.Dot"] = Brush(useDark ? "#FFFBBF24" : "#FFD97706");
+            res["Accent.Text"] = Brush(useDark ? "#FF3FB0FE" : "#FF0369A1");
+            res["Action.Primary"] = Brush("#FFFF6705");
+            res["Action.PrimaryText"] = Brush("#FF040B1A");
+            res["Brand.Dot"] = res["Action.Primary"];
             res["Level.Fill"] = Brush(useDark ? "#FFE2E8F0" : "#FF0F172A");
             res["Level.Alert"] = Brush(useDark ? "#FFFB7185" : "#FFE11D48");
             res["Level.Full"] = Brush(useDark ? "#FF34D399" : "#FF059669");

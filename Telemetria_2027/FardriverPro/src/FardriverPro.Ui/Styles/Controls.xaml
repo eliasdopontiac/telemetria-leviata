@@ -121,10 +121,10 @@
         </Setter>
     </Style>
 
-    <!-- Botão primário Brasa (#FFC21F com texto #161616) -->
+    <!-- Botão primário Leviatã -->
     <Style TargetType="Button" x:Key="AccentButtonStyle">
         <Setter Property="Cursor" Value="Hand" />
-        <Setter Property="Foreground" Value="{DynamicResource Accent.Foreground}" />
+        <Setter Property="Foreground" Value="{DynamicResource Action.PrimaryText}" />
         <Setter Property="FontSize" Value="12.5" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Padding" Value="14,8" />
@@ -135,7 +135,7 @@
                             ui:Motion.Press="0.97"
                             CornerRadius="6"
                             Padding="{TemplateBinding Padding}"
-                            Background="{DynamicResource Accent}">
+                            Background="{DynamicResource Action.Primary}">
                         <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
                     </Border>
                     <ControlTemplate.Triggers>
