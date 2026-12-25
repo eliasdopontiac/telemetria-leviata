@@ -22,7 +22,9 @@ npm.cmd run build
 npm.cmd run preview
 ```
 
-O build é gerado em `dist/`. Ao configurar a hospedagem, use `Telemetria_2027/site-equipe` como diretório do projeto e `dist` como saída. Para Vercel, revise [`.vercelignore`](.vercelignore) antes de publicar. O arquivo exclui `public/images`, onde estão as fotos referenciadas pelo site.
+O build é gerado em `dist/`. Ao configurar a hospedagem, use `Telemetria_2027/site-equipe` como diretório do projeto e `dist` como saída. Para deploy pela Vercel, execute o comando **dentro** de `Telemetria_2027/site-equipe` (onde ficam `.vercel/` e `.env.local`) e revise o [`.vercelignore`](.vercelignore), que mantém `public/images/` liberado e ignora apenas arquivos brutos, mídias não utilizadas e pesados.
+
+> **Nota sobre mídia pesada:** `public/images/projeto-dashboard-telemetria.gif` (`22,8 MB`) está listado no `.gitignore` para não sobrecarregar o repositório e precisa ser otimizado/convertido (ex.: `.mp4`/`.webm`) antes de subir para a Vercel, pois excede o limite de `10 MB` da CLI.
 
 ## Onde editar
 
