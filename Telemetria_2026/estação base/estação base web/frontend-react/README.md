@@ -1,16 +1,12 @@
-# React + Vite
+# Painel da estação base Leviatã
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Interface em React para acompanhar a telemetria da embarcação, visualizar mapas da raia e analisar sessões e voltas. A [documentação da estação](../README.md) explica como iniciar o backend Node.js e conectar o receptor LoRa.
 
-Currently, two official plugins are available:
+Com o backend rodando na porta 3001, execute nesta pasta.
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm ci
+npm run dev
+```
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the Oxlint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and Oxlint's TypeScript related rules in your project.
+Abra a URL exibida pelo Vite. Use `npm run build` para gerar o painel de produção em `dist/`, servido pelo backend. Os mapas PMTiles ficam em `public/tiles/` e acompanham o build.

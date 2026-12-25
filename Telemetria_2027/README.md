@@ -1,6 +1,18 @@
-# Telemetria Leviatã 2027: Gêmeo Digital 3D, Site Didático & Arquitetura Híbrida (LoRa + SIM7000G)
+# Telemetria Leviatã 2027
 
-Este documento estabelece o planejamento de viabilidade, arquitetura e engenharia para a **Telemetria 2027** da equipe Leviatã. O projeto é dividido em **duas frentes visuais independentes**, alimentadas pela arquitetura de comunicação dupla já existente no barco (**Heltec ESP32-S3 LoRa + Gateway LilyGO T-SIM7000G LTE/MQTT**), e otimizado para rodar em notebooks com vídeo integrado (Ryzen 7).
+## Projetos do ciclo
+
+| Projeto | Finalidade | Situação |
+| --- | --- | --- |
+| [Site da equipe](site-equipe/README.md) | Apresentar a Leviatã UEA, o Poraquê, os setores, as conquistas e os parceiros | Em desenvolvimento, com acervo de imagens em seleção |
+| [Showcase web](showcase-web/README.md) | Apresentar a engenharia e a montagem do barco de forma interativa | Protótipo do volante em React e Three.js |
+| [Protótipo do volante](prototipo-volante/) | Explorar a apresentação do conjunto do volante com modelos 3D | Protótipo web independente |
+| [Fardriver Pro](FardriverPro/README.md) | Diagnóstico, calibração offline e telemetria da controladora em C# e WPF | Em desenvolvimento, com validação em bancada descrita no README do projeto |
+| [Estação de base web](../Telemetria_2026/esta%C3%A7%C3%A3o%20base/esta%C3%A7%C3%A3o%20base%20web/README.md) | Receber, registrar e apresentar a telemetria em terra | Implementação do ciclo 2026 e base para as próximas integrações |
+
+## Planejamento técnico
+
+As seções a seguir registram o plano para duas frentes específicas do ciclo 2027, o showcase de montagem e o gêmeo digital da estação de base. O plano considera a comunicação por LoRa e pelo gateway LilyGO T-SIM7000G com LTE/MQTT e inclui propostas de implementação e validação.
 
 ---
 
@@ -10,14 +22,16 @@ Para manter a estação de telemetria focada na operação de corrida e, ao mesm
 
 | Projeto | Foco Principal | Rota Gráfica | Onde Roda |
 | :--- | :--- | :--- | :--- |
-| **Frente 1: Site Didático da Montagem** *(Leviatã Showcase)* | Explicar passo a passo cada subsistema da embarcação, **do volante até o barco completo** | **Rota B: SVG Vetorial + Anime.js** (estilo blueprint/wireframe com traçado a laser) | Site estático independente (GitHub Pages / Vercel), acessível via QR Code no celular ou PC |
+| **Frente 1: Site Didático da Montagem** *(Leviatã Showcase)* | Explicar passo a passo cada subsistema da embarcação, **do volante até o barco completo** | Protótipo em React, Three.js e GLB | Site estático independente (GitHub Pages / Vercel), acessível via QR Code no celular ou PC |
 | **Frente 2: Gêmeo Digital 3D na Telemetria** *(Estação Base)* | Espelhar o estado físico, térmico e energético do barco **em tempo real** durante a navegação | **Rota A: Barco 3D Completo (glTF simplificado + Three.js)** com câmera panorâmica 360° | Integrado ao dashboard React + Node.js + Socket.IO da Estação Base (Local e Nuvem) |
 
 ---
 
-## 2. Frente 1: Site Didático da Montagem (Rota B — SVG + Anime.js)
+## 2. Frente 1: Site didático da montagem
 
-Um site público e leve, focado exclusivamente na engenharia e montagem da embarcação.
+O protótipo em `showcase-web/` apresenta o volante em 3D com React Three Fiber. A rolagem percorre a sequência de montagem do modelo `volante.glb`, com capítulos e anotações técnicas. A expansão para os demais conjuntos da embarcação faz parte do planejamento.
+
+O fluxo abaixo registra a proposta inicial em SVG e Anime.js.
 
 ```mermaid
 flowchart LR
@@ -31,13 +45,12 @@ flowchart LR
 2. **Estética Anime.js:**
    * `strokeDashoffset`: o contorno de cada peça é desenhado na tela antes de ela se encaixar.
    * `anime.timeline()`: permite dar *Play*, *Pause*, avançar/voltar etapa por etapa ou acionar a *Vista Explodida*, sincronizado com cards explicativos sobre o componente.
-3. **Consumo de Hardware:** Praticamente zero (arquivos de poucos kilobytes que rodam a 60 FPS em qualquer celular ou notebook).
 
 ---
 
 ## 3. Frente 2: Gêmeo Digital 3D na Telemetria (Rota A — glTF + Three.js)
 
-Dentro da Estação Base Web, uma aba dedicada exibe o **barco 3D completo** conectado aos pacotes recebidos em tempo real.
+A proposta prevê uma aba na Estação Base Web com o modelo do barco conectado à telemetria em tempo real.
 
 ### 3.1. Regras de Otimização para Notebook sem GPU Dedicada (Vídeo Integrado)
 Para rodar liso e sem drenar bateria no notebook da equipe:
@@ -63,12 +76,12 @@ A embarcação já conta com dois módulos trabalhando em conjunto (`Firmware He
 flowchart TD
     subgraph Embarcacao [Embarcação Leviatã]
         Sensores["Fardriver + Victron MPPT + GPS + IMU/Leme"] --> Hub["Hub Central: Heltec ESP32-S3"]
-        Hub -->|1. Rádio 915 MHz P2P| LoRaTX["LoRa SX1262/SX1276"]
+        Hub -->|1. Rádio 915 MHz P2P| LoRaTX["Transmissor SX1262"]
         Hub -->|2. ESP-NOW Local (Alta Velocidade)| LilyGO["Gateway LTE: LilyGO T-SIM7000G"]
     end
 
     subgraph Canais [Transmissão Simultânea]
-        LoRaTX -->|Sinal Direto s/ Internet| BaseSerial["Receptor LoRa USB na Tenda"]
+        LoRaTX -->|Sinal Direto s/ Internet| BaseSerial["Receptor SX1276 via USB na tenda"]
         LilyGO -->|LTE / GPRS — MQTT JSON| Broker["Broker MQTT na Nuvem\n(leviata/telemetria/race)"]
     end
 
@@ -84,11 +97,9 @@ flowchart TD
 1. **Ponte para a Nuvem (`LilyGO T-SIM7000G`):**
    * Recebe a `struct_telemetry` do Hub Heltec via **ESP-NOW** instantaneamente dentro do barco, converte para JSON estruturado (`solar`, `bateria`, `prop`, `nav`, `sinal`, `v_sist`) e publica via **MQTT** (`leviata/telemetria/race`).
    * Permite que o Gêmeo Digital 3D seja alimentado via internet de qualquer lugar, além de monitorar a tensão de bateria do próprio sistema (`BAT_ADC`).
-2. **Desacoplamento de Taxa de Envio (Melhoria de Firmware para 2027):**
-   * *Como está em 2026:* No `Firmware_LoRa_Central_Hub.ino`, o comando `esp_now_send(lilygoAddress, ...)` está preso dentro do `if (millis() - lastSend > 5000)` do LoRa SF12.
-   * *Evolução para 2027:* Separar o timer do `esp_now_send` do timer do LoRa! Assim, a Heltec envia dados via ESP-NOW para o **SIM7000G a cada 500ms–1s** (alta frequência para o Gêmeo Digital via MQTT), enquanto o LoRa transmite no seu próprio ritmo (também otimizado para `SF7/SF8`).
+2. **Temporizadores independentes no firmware.** O hub envia ao SIM7000G por ESP-NOW a cada **1 segundo** e transmite em LoRa **SF12** aproximadamente a cada **5 segundos**. O uso de SF7 ou SF8 é uma proposta para testes de alcance e latência.
 3. **Fusão no Backend Node.js:**
-   * O `server.js` da Estação Base Web pode receber pacotes tanto da **Porta Serial (LoRa)** quanto do **Broker MQTT (SIM7000G)**, usando o dado mais recente disponível sem interrupção se um dos canais oscilar.
+   * A estação web já recebe pacotes da serial LoRa e do MQTT da LilyGO. O backend permite configurar a conexão MQTT com `MQTT_BROKER` e `MQTT_TOPIC`.
 
 ---
 
@@ -110,8 +121,8 @@ flowchart TD
 
 | Subsistema | O que adicionar / ajustar | Resultado no Gêmeo Digital 3D |
 | :--- | :--- | :--- |
-| **1. Timer Independente ESP-NOW $\rightarrow$ SIM7000G + LoRa SF7/SF8** | Desacoplar o envio ESP-NOW do LoRa no firmware da Heltec e reduzir o SF do LoRa | Atualização rápida (0,5s a 1s) tanto via **MQTT (SIM7000G)** quanto via **LoRa**, deixando o Barco 3D totalmente fluido. |
-| **2. Integração MQTT nativa no Backend Node.js** | Conectar o `backend-node` ao tópico `leviata/telemetria/race` em paralelo à Serial | O Gêmeo Digital 3D funciona automaticamente via 4G/SIM7000G ou via LoRa USB sem precisar trocar de tela. |
+| **1. Cadência do LoRa** | Medir alcance e latência com SF12 e avaliar SF7/SF8 no transmissor e no receptor | Definir uma cadência adequada à cobertura da raia. |
+| **2. Integração com a estação web** | Validar em bancada a recepção simultânea via MQTT e serial LoRa | Usar os dados dos dois canais no gêmeo digital. |
 | **3. Sensor de Ângulo de Direção/Leme** | Potenciômetro linear no leme ou encoder no eixo do volante | Volante e pá do leme giram no modelo 3D no mesmo ângulo físico do piloto. |
 | **4. IMU (MPU6050 / BNO055 via I2C)** | Leitura de *Roll* (balanço lateral) e *Pitch* (arfagem) | O casco 3D inclina em tempo real acompanhando as ondas. |
 | **5. Sensor de Porão (Boia)** | Pino digital no ESP32 detectando água no fundo do casco | Alarme visual piscando no fundo do casco 3D. |
@@ -121,11 +132,10 @@ flowchart TD
 ## 6. Roteiro Prático de Execução
 
 1. **Etapa 1 — Firmware & Comunicação (Heltec + SIM7000G):**
-   * Separar o timer do `esp_now_send` (para alimentar o LilyGO SIM7000G em alta frequência) e ajustar o LoRa para `SF7/SF8`.
-   * Adicionar cliente MQTT no `backend-node` para receber o tópico `leviata/telemetria/race` do SIM7000G junto com a Serial LoRa.
+   * Validar alcance e cadência do LoRa em pista e medir a recepção simultânea pela serial e pelo MQTT.
 2. **Etapa 2 — Protótipo Gráfico de Validação (3 peças):**
-   * Exportar **volante, leme e hélice** do CAD (em SVG para o site didático e em GLB simplificado para a telemetria) e validar a fluidez no notebook Ryzen 7.
-3. **Etapa 3 — Site Didático da Montagem (Rota B):**
-   * Exportar todas as peças em SVG e construir a linha do tempo explicativa com Anime.js.
+   * Preparar modelos GLB simplificados do volante, do leme e da hélice e medir a fluidez no notebook de pista.
+3. **Etapa 3 — Site didático da montagem**
+   * Ampliar a sequência do volante para os demais subsistemas e incluir as respectivas anotações técnicas.
 4. **Etapa 4 — Barco 3D Completo na Telemetria (Rota A) + Novos Sensores:**
    * Integrar o modelo 3D leve na Estação Base e incluir os campos de ângulo de leme, IMU (*roll/pitch*) e boia de porão na `struct_telemetry` (Heltec e LilyGO SIM7000G).

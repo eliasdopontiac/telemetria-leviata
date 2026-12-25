@@ -1,23 +1,15 @@
 ﻿# 📡 Estação Base LoRa (Receptor)
 
-Este firmware foi desenvolvido para a placa **Heltec WiFi LoRa 32 V3** que ficará em terra com a equipe, conectada via cabo USB ao computador.
+O [firmware receptor](Firmware_Base_LoRa.ino) roda em uma **TTGO ou Heltec V2 com ESP32 e rádio SX1276**. A placa fica em terra e se conecta ao computador por USB.
 
 ## 🛠️ O que este firmware faz?
 
-1. **Recepção LoRa (SF10 / 915MHz):** Escuta ativamente a frequência procurando os pacotes de 40 bytes emitidos pelo barco a cada 2.5 segundos.
-2. **Validação de Integridade:** Checa o `sync_byte (0xAA)` para garantir que o pacote não sofreu corrupção de rádio (ruído) antes de processá-lo.
-3. **Reconstrução (Binário -> JSON):** Desempacota a estrutura C++ ultraleve (que contém RPM, HDOP, Proa, Correntes, Temperaturas, etc).
-4. **Alimentação do Dashboard:** Cria um JSON aninhado idêntico àquele que a LilyGO cria na nuvem. Imprime este JSON diretamente na porta Serial (USB). 
+1. Recebe em **915 MHz, SF12 e largura de banda de 125 kHz**. O hub embarcado envia um pacote aproximadamente a cada 5 segundos.
+2. Confere se o tamanho recebido corresponde a `struct_telemetry` e se o primeiro byte é `0xAA`.
+3. Converte os dados em uma linha JSON com os grupos `solar`, `bateria`, `prop`, `nav` e `sinal`. O grupo `sinal` inclui o contador de pacotes e o RSSI.
 
-## 💻 Integração com Python
+## Integração com a estação web
 
-O aplicativo `backend.py` rodando no seu notebook escuta a porta COM desta placa. Ao ler a linha com o JSON, o Python grava os dados no arquivo `telemetria_solar.csv` e atualiza a interface gráfica do Flet em tempo real.
+Abra a [estação base web](../estação%20base%20web/README.md), selecione **Serial Server** e conecte à porta COM da placa em **115200 bps**. O backend Node.js recebe o JSON e o painel exibe os dados. Durante uma sessão, a telemetria é registrada no SQLite.
 
-Nenhum processamento pesado é feito no computador; a placa Heltec já entrega os dados formatados e mastigados.
-
-## 📺 Feedback Local (OLED)
-
-A placa possui um painel OLED de diagnóstico rápido. Se o notebook travar ou acabar a bateria, você pode olhar para a telinha da placa para ver:
-- Quantos pacotes foram recebidos.
-- Nível do Sinal (RSSI e SNR).
-- RPM, Consumo (A) e Velocidade do Barco (km/h) instantâneos.
+O monitor serial também mostra o tamanho da estrutura na inicialização e os primeiros bytes dos pacotes recebidos.

@@ -339,11 +339,11 @@ Nenhuma outra classe na solução terá acesso de escrita à porta serial para c
 **Pré-requisitos:** Gate da Fase 2 aprovado e `BUG-02` / `BUG-03` verificados na Fase 0.
 
 **Checklist de Tarefas:**
-- [ ] Implementar `FardriverWriter` cumprindo integralmente as **7 regras de segurança** da Seção 4.3 (link `ConnectedLive`, trava de sessão, limites físicos, RMW obrigatório em `0x1A`/`0x14`, `SemaphoreSlim`, confirmação dupla para `Auto-Learn`/`Factory Reset`, auditoria em `WriteAuditLogger`).
-- [ ] Habilitar na UI (`MainWindow` / `ParamsView`): botão de desbloqueio de escrita com aviso visual claro, controles rápidos sincronizados com a leitura da flash, ação `"Gravar Configurações Básicas"` e diálogos de confirmação dupla para `Auto-Learn` / `Factory Reset`.
-- [ ] Escrever testes unitários exaustivos para o `FardriverWriter`: bloqueio quando travado, bloqueio em estado `Stale`, rejeição fora de faixa, preservação bit-a-bit no RMW de `0x1A` e `0x14`, geração exata dos buffers TX comparados às fixtures da Fase 0 e exigência de confirmação dupla.
-- [ ] Executar teste em **loopback serial** (ou porta virtual) inspecionando cada pacote TX em hexadecimal antes de conectar na controladora real.
-- [ ] Executar validação controlada na bancada: gerar backup `.HEB` prévio -> alterar parâmetro benigno (ex.: `MaxLineCurr` em ±5 A) -> verificar log em `WriteAuditLogger` -> desconectar/reconectar e confirmar leitura persistida.
+- [x] Implementar `FardriverWriter` cumprindo integralmente as **7 regras de segurança** da Seção 4.3 (link `ConnectedLive`, trava de sessão, limites físicos, RMW obrigatório em `0x1A`/`0x14`, `SemaphoreSlim`, confirmação dupla para `Auto-Learn`/`Factory Reset`, auditoria em `WriteAuditLogger`) — com trava adicional `AllowPhysicalHardwareWrites = false` protegendo portas COM físicas até o fechamento da Fase 0.
+- [x] Habilitar na UI (`MainWindow` / `ParamsView`): painel do `FardriverWriter` com trava de desbloqueio, `"Gravar Básicos na Controladora"`, diálogos de confirmação dupla para `Auto-Learn` / `Cancelar Learn` / `Factory Reset`, editor de curva `Ratio/Regen` 20 pts, exportação/comparação `.HEB` (Diff) e `ND72450 Virtual (Loopback)` na seleção de portas.
+- [x] Escrever testes unitários exaustivos (`FardriverWriterTests`) para o `FardriverWriter`: bloqueio quando travado, bloqueio pela guarda Fase 0 em COM física, rejeição fora de faixa, preservação bit-a-bit no RMW de `0x1A` e `0x14`, validação de frames TX/CRC16 frente ao `fardriver_controller.hpp` e exigência de confirmação dupla.
+- [x] Executar teste em **loopback serial virtual** (`VirtualFardriverPort`) validando frames TX, RMW e read-back em memória antes de conectar na controladora real.
+- [ ] Executar validação controlada na bancada: fechar Fase 0 (`BUG-02`), gerar backup `.HEB` prévio -> alterar parâmetro benigno (ex.: `MaxLineCurr` em ±5 A) -> verificar log em `WriteAuditLogger` -> desconectar/reconectar e confirmar leitura persistida.
 
 **Critérios de Aceite (Gate 3 -> 4):**
 - 100% dos testes unitários de segurança e RMW passam (`dotnet test`).
@@ -361,11 +361,11 @@ Nenhuma outra classe na solução terá acesso de escrita à porta serial para c
 **Pré-requisitos:** Gate da Fase 3 aprovado e janela de testes fora de véspera de competição.
 
 **Checklist de Tarefas:**
-- [ ] Configurar perfil de publicação `win-x64` em `FardriverPro.Ui.csproj`:
+- [x] Configurar perfil de publicação `win-x64` (`WinX64SingleFile.pubxml` + `scripts/publish_win_x64.ps1`):
   - `PublishSingleFile=true`
   - `SelfContained=true`
   - `EnableCompressionInSingleFile=false` (menor consumo de RAM e inicialização mais rápida)
-- [ ] Integrar **Velopack** no `App.xaml.cs` e criar pipeline/script de release (`vpk pack`) para gerar `Setup.exe` sem privilégios de administrador e pacotes delta/completos para GitHub Releases.
+- [ ] Integrar **Velopack** no `App.xaml.cs` e validar release (`vpk pack`) gerando `Setup.exe` sem privilégios de administrador e pacotes delta/completos para GitHub Releases *(script `publish_win_x64.ps1 -PackVelopack` já preparado)*.
 - [ ] Executar teste de **burn-in contínuo de 1 hora** em bancada conectado à ND72450: monitorar uso de memória, CPU em notebook Ryzen 7, integridade do CSV contínuo em disco, desconexão/reconexão intencional do cabo USB e geração de relatório HTML offline ao final da sessão.
 - [ ] Testar o fluxo completo de instalação em máquina limpa (ou usuário padrão sem admin) e upgrade automático de versão `v1.0.0 -> v1.0.1` via Velopack.
 - [ ] Documentar no `readme.md` a transição oficial para `Telemetria_2027/FardriverPro/` e arquivar o executável PyInstaller apenas após aprovação da equipe em ciclo completo de bancada.
@@ -405,7 +405,7 @@ Nenhuma outra classe na solução terá acesso de escrita à porta serial para c
 | **Sobrescrever bits críticos na flash (`0x1A` / `0x14`)** | Alto (controladora pode mudar marcha padrão, pulso ou comportamento de segurança) | Baixa (com RMW) | RMW obrigatório no `FardriverWriter`, proibição de gravar sem flash lida, backup `.HEB` antes de testes |
 | **Divergência no frame TX (`flags=1` vs. `flags=3`)** | Médio (comando ignorado ou interpretado errado pela ND72450) | Média (até Fase 0) | Captura TX real na Fase 0 e comparação byte-a-byte antes da Fase 3 |
 | **Desconexão ou ruído USB-TTL em alta carga** | Médio (perda de telemetria em teste) | Média | Watchdog com estado `Stale` explícito, ressincronização por CRC16 e gravação contínua em disco por amostra |
-| **Regressão próxima a testes/competição** | Alto | Baixa | Manter `Telemetria_2026/Fardriver_pro/` congelado; rollback é imediato apenas abrindo o `main.exe` / Python 2026 |
+| **Regressão próxima a testes/competição** | Alto | Baixa | Manter `Telemetria_2026/Fardriver_pro/` congelado e preparar `dist/main.exe` com `pyinstaller main.spec` antes da prova. Também é possível executar `python main.py` no ambiente Python 2026. |
 
 ### 7.2 Regra de Ouro para Segurança
 

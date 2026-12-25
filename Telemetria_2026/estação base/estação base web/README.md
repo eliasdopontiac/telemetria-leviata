@@ -19,9 +19,9 @@ Desenvolvido para operação de pista com suporte a conexão Serial USB (ESP32 /
 ## ⚡ Recursos Principais
 
 - **Dashboard de Engenharia em Tempo Real**:
-  - **Manômetros Circulares Neumórficos**: Velocidade náutica (km/h e nós), RPM e Potência dos painéis solares (W).
+  - **Manômetros Circulares (Identidade Visual Leviatã)**: Velocidade náutica (km/h e nós), RPM e Potência dos painéis solares (W), em paleta escura operacional (`#040B1A` / `#071226` / `#024ED7` / `#3FB0FE` / `#FF6705`) com `Plus Jakarta Sans` e `JetBrains Mono` (`tabular-nums`).
   - **Status do Banco de Baterias (LiFePO4)**: Carga Útil (SOC %), Tensão (51.2V nominais), Corrente Líquida (A), Autonomia Estimada (h) e Saldo Energético (Geração vs Consumo).
-  - **Rastreamento GPS da Raia**: Mapa interativo com Leaflet na **Lagoa de Imboassica (Macaé - RJ)** (`-22.4154835, -41.8178226`), marcador em laranja neon com orientação dinâmica da proa (°), contagem de satélites e rastro de navegação.
+  - **Rastreamento GPS da raia** com MapLibre e deck.gl, mapas offline de Imboassica (Macaé, RJ) e Manaus, marcador orientado pela proa e rastro de navegação.
   - **Métricas Críticas & Falhas (Fardriver)**: Temperatura do Motor, Temperatura do Controlador Fardriver, Corrente de Linha e painel com histórico de códigos de falha catalogados (0 a 8).
   - **Pit Wall & Cronômetro de Voltas**: Cronômetro de precisão, marcação manual de voltas, melhor volta (*Best Lap*) e velocidade média.
   - **Monitor Serial ao Vivo**: Visualizador terminal embutido no modal da Porta Serial para acompanhamento de leituras brutas e logs de diagnóstico do microcontrolador diretamente pelo navegador.
@@ -35,7 +35,7 @@ Desenvolvido para operação de pista com suporte a conexão Serial USB (ESP32 /
 
 ## 🚀 Como Rodar na Pista (1 Clique)
 
-Os arquivos executáveis `.bat` possuem detecção e liberação automática de porta, além de ambiente Node.js portátil integrado (zero dependências necessárias no Windows).
+Os scripts `.bat` usam o Node.js portátil de `node/` no Windows. Para operar offline, prepare antes as dependências de `backend-node/` e o build em `frontend-react/dist/`. Em um clone limpo, siga os passos de [desenvolvimento](#ambiente-de-desenvolvimento) e gere o build antes de ir para a pista.
 
 ### 🎒 Modo 1: Operação Pista 100% Offline (Local)
 Ideal para treinos ou provas sem necessidade de conexão com a internet.
@@ -92,7 +92,7 @@ Todos os registros são salvos permanentemente em disco no arquivo:
 
 ## 🛰️ Protocolo Serial JSON (ESP32 / LoRa Base)
 
-A estação base recebe pela porta Serial USB (115200 bps) uma linha JSON formatada a cada 1 segundo:
+A estação base recebe uma linha JSON pela porta serial USB (115200 bps) para cada pacote LoRa válido, aproximadamente a cada 5 segundos com o firmware do hub.
 
 ```json
 {
@@ -149,27 +149,29 @@ Você pode simular falhas em tempo real enviando comandos pela serial:
 
 ---
 
-## 🛠️ Ambiente de Desenvolvimento (Dev Mode)
+## Ambiente de desenvolvimento
 
-Para desenvolvedores que desejam alterar o código:
+Execute os comandos a partir de `estação base web/`, em terminais separados. Para o Vite, use Node.js 20.19 ou posterior da linha 20, ou Node.js 22.12 ou posterior, com npm.
 
 ### 1. Backend Node.js
 ```bash
 cd "backend-node"
-npm install
+npm ci
 node server.js
 ```
 
 ### 2. Frontend React + Vite
 ```bash
 cd "frontend-react"
-npm install
+npm ci
 npm run dev
 ```
-Acesse `http://localhost:5173`. Para gerar o pacote de produção servido pelo Node.js:
+Acesse `http://localhost:5173`. Para gerar o painel servido pelo Node.js na porta 3001, execute em `frontend-react/`:
 ```bash
 npm run build
 ```
+
+Os arquivos `.pmtiles` de origem ficam em `frontend-react/public/tiles/`. O Vite os disponibiliza em `/tiles/` no modo de desenvolvimento e os inclui em `dist/tiles/` no build para a pista.
 
 ---
 
@@ -181,7 +183,7 @@ estação base web/
 ├── START_TELEMETRIA_ONLINE.bat    # Estação de Pista com Fila de Sincronização Online
 ├── START_SERVIDOR_ONLINE.bat      # Servidor Central com Túnel Cloudflare e E-mail
 ├── simulador_esp32_serial.ino     # Firmware de teste para hardware ESP32
-├── node/                          # Node.js portátil integrado para Windows
+├── node/                          # Node.js e Cloudflared portáteis para Windows
 ├── backend-node/                  # Servidor Express, SerialPort, SQLite3, Socket.IO
 │   ├── server.js                  # API REST, WebSocket e rotas de ingestão
 │   ├── serialManager.js           # Gerenciador da porta Serial USB com auto-reset
@@ -191,10 +193,17 @@ estação base web/
 │   └── telemetria.db              # Arquivo do banco de dados SQLite local
 └── frontend-react/                # Interface React 19 + Vite
     ├── dist/                      # Build de produção servido diretamente pelo Express
+    ├── public/tiles/              # Mapas PMTiles usados em desenvolvimento e no build
     └── src/
         ├── components/            # Manômetros, Mapa, Bateria, Falhas, Monitor Serial
         └── pages/                 # DashboardPage e AnalyticsPage
 ```
+
+---
+
+## 🎨 Identidade Visual
+
+A repaginação visual da interface (paleta, tipografia, cabeçalho, manômetros, cartões, bateria e alertas) está documentada em [`PROPOSTA_REPAGINACAO.md`](PROPOSTA_REPAGINACAO.md).
 
 ---
 

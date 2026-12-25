@@ -6,6 +6,8 @@ __pycache__/
 # PyInstaller build artifacts
 build/
 *.spec
+/Telemetria_2026/Fardriver_pro/dist/
+/Telemetria_2026/estação base/dist/*.exe
 
 # Virtual Environments
 .venv/
@@ -33,3 +35,6 @@ node_modules/
 .env
 *.env
 
+
+.vercel
+.env*

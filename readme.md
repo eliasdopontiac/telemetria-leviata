@@ -13,6 +13,16 @@
 
 > Repositório oficial do sistema de telemetria da **Equipe Leviatã (UEA)** — monitoramento em tempo real, aquisição e análise de dados para embarcações movidas a energia solar, com foco em competições como o **Desafio Solar Brasil**.
 
+## Por onde começar
+
+| Se você procura | Abra |
+| --- | --- |
+| Site institucional da equipe, setores, competições e parceiros | [Site da Equipe Leviatã](Telemetria_2027/site-equipe/README.md) |
+| Projetos e planejamento técnico de 2027 | [Telemetria 2027](Telemetria_2027/README.md) |
+| Aplicação de diagnóstico Fardriver em C# e WPF | [Fardriver Pro 2027](Telemetria_2027/FardriverPro/README.md) |
+| Estação de base web, firmwares e aplicação Fardriver em Python | [Telemetria 2026](Telemetria_2026/README.md) |
+| Experimentos e versões anteriores do sistema | [Histórico de temporadas](#historico-de-temporadas) |
+
 ---
 
 ## 📑 Índice
@@ -52,9 +62,15 @@ O sistema de telemetria permite:
 ```
 telemetria-leviata/
 │
-├── Telemetria_2026/            # ⭐ Temporada atual
+├── Telemetria_2027/            # Projetos e planejamento do ciclo 2027
+│   ├── site-equipe/            # Site institucional
+│   ├── showcase-web/           # Apresentação didática do barco
+│   ├── prototipo-volante/      # Protótipo web e modelos do volante
+│   └── FardriverPro/           # Aplicação de diagnóstico em C# e WPF
+│
+├── Telemetria_2026/            # Estação de base, firmwares e Fardriver em Python
 │   ├── estação base/           #  ├─ Sistema de telemetria LoRa (Estação em Terra)
-│   │   ├── estação base web/   #  │   ├─ App Web: Node.js + React (PRODUÇÃO)
+│   │   ├── estação base web/   #  │   ├─ App Web: Node.js + React
 │   │   └── LoRa Base/          #  │   └─ Firmware ESP32 receptor LoRa
 │   ├── Firmware Heltec .../    #  ├─ Hub LoRa multi-canal
 │   ├── Firmware lilygo .../    #  ├─ Gateway LTE / MQTT
@@ -65,12 +81,14 @@ telemetria-leviata/
 ├── telemetria_2024-2025/       # BMV, MPPT e GPS com Blynk
 ├── telemetria_2023-2024/       # Módulos experimentais: CAN, LoRa, ESP-NOW, GPS
 ├── BMV-Victron Energy/         # Leitura serial do SmartShunt via ESP32
-├── PAIC/                       # Pesquisa acadêmica em comunicação sem fio
+├── PAIC- Avaliação.../         # Pesquisa acadêmica em comunicação sem fio
 ├── bibliotecas/                # Bibliotecas Arduino locais
 └── images/                     # Assets gráficos do projeto
 ```
 
 ---
+
+<a id="historico-de-temporadas"></a>
 
 ## 📅 Histórico de Temporadas
 
@@ -79,7 +97,8 @@ telemetria-leviata/
 | 2023-2024 | `telemetria_2023-2024/` | CAN Bus, LoRa, ESP-NOW, Blynk | ✅ Concluída |
 | 2024-2025 | `telemetria_2024-2025/` | BMV + MPPT + GPS via Blynk | ✅ Concluída |
 | 2025 | `TELEMETRIA 2025/` | LoRa ponto-a-ponto, BMV serial | ✅ Concluída |
-| 2026 | `Telemetria_2026/` | LoRa + Estação Base Web (Node.js + React) + Fardriver Pro | 🚧 Em andamento |
+| 2026 | [Telemetria_2026](Telemetria_2026/README.md) | LoRa, estação de base web e Fardriver Pro em Python | Documentação do ciclo |
+| 2027 | [Telemetria_2027](Telemetria_2027/README.md) | Fardriver Pro em WPF, protótipos e aplicações web | Projetos em desenvolvimento |
 
 ---
 
@@ -145,7 +164,7 @@ A integridade dos pacotes é garantida por **tabela CRC16** implementada conform
 | Componente | Tecnologia |
 |---|---|
 | Linguagem | Python 3.8+ |
-| Interface Gráfica | PyQt5 / CustomTkinter |
+| Interface Gráfica | PyQt5 |
 | Gráficos em Tempo Real | PyQtGraph |
 | Gráficos de Relatório | Chart.js (HTML) |
 | Comunicação Serial | PySerial |
@@ -334,7 +353,7 @@ As bibliotecas abaixo estão incluídas localmente na pasta `bibliotecas/` para 
 
 3. **Gere o executável standalone:**
    ```bash
-   pyinstaller --noconsole --onefile --add-data "logo.png;." main.py
+   pyinstaller main.spec
    ```
    O executável será gerado em `Telemetria_2026/Fardriver_pro/dist/`.
 

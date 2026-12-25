@@ -163,7 +163,7 @@ python main.py
 Para criar a versão final `.exe`:
 
 ```bash
-pyinstaller --noconsole --onefile --add-data "logo.png;." main.py
+pyinstaller main.spec
 ```
 
 O executável final estará em:

@@ -11,12 +11,12 @@ Localização: [`estação base web/`](estação%20base%20web/)
 O sistema de produção atual para uso em pista. Interface web acessível de qualquer dispositivo na rede local.
 
 ### Como usar
-1. Abra a pasta `estação base web/`
-2. Duplo-clique em **`START_TELEMETRIA.bat`**
-3. O painel abrirá em `http://localhost:3001`
+1. Prepare as dependências e o build conforme o [guia da estação web](estação%20base%20web/README.md#ambiente-de-desenvolvimento) ou use um pacote portátil já preparado.
+2. Abra a pasta `estação base web/` e execute `START_TELEMETRIA.bat`.
+3. O painel abrirá em `http://localhost:3001`.
 
 ### Portabilidade
-O arquivo **`estação base web.zip`** contém a versão portátil completa com Node.js embutido — basta extrair e executar o `.bat` em qualquer notebook sem precisar de instalações.
+O pacote portátil para Windows reúne o Node.js, as dependências do backend e o build do painel. Quando tiver esse pacote, extraia a pasta inteira antes de executar o `.bat`.
 
 ### Arquitetura
 ```
@@ -35,17 +35,22 @@ O arquivo **`estação base web.zip`** contém a versão portátil completa com 
 
 ---
 
-## 🐍 Versão Python — CustomTkinter (LEGADO)
+## Versão Python com Flet (legado)
 
-Localização: Arquivos `.py` na raiz desta pasta (`dashboard.py`, `backend.py`, etc.)
+O painel anterior usa Flet e grava telemetria em `telemetria_solar.csv`. Para executá-lo, instale as dependências no ambiente Python e rode `python main.py` a partir desta pasta.
 
-Versão anterior do sistema, desenvolvida com CustomTkinter (Python). Mantida como referência histórica e fallback de emergência.
+```powershell
+python -m pip install flet flet-charts flet-map paho-mqtt pyserial
+python main.py
+```
+
+Para gerar `dist/Telemetria_Leviata_2026.exe`, instale o PyInstaller no mesmo ambiente e execute `pyinstaller Telemetria_Leviata_2026.spec`.
 
 ---
 
 ## 📟 Firmware da Estação Base LoRa
 
-Localização: [`LoRa Base/Firmware_Base_LoRa.ino`](LoRa%20Base/)
+Localização: [`LoRa Base/Firmware_Base_LoRa.ino`](LoRa%20Base/Firmware_Base_LoRa.ino)
 
 Código C++ para o ESP32 que fica na tenda da equipe recebendo os pacotes LoRa do barco e retransmitindo via USB Serial para o backend Node.js.
 

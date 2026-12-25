@@ -1,6 +1,6 @@
 # Fixtures Binárias — Fardriver Pro (Fase 0)
 
-Esta pasta armazena as capturas reais da controladora **Fardriver ND72450** usadas pelos testes unitários em `tests/FardriverPro.Tests/` para garantir equivalência exata de decodificação e geração de frames antes de qualquer escrita em bancada.
+Esta pasta é reservada para as capturas reais da controladora **Fardriver ND72450** que servirão de referência para validar a decodificação e a geração de frames. As capturas de bancada ainda estão pendentes.
 
 ## Arquivos esperados na Fase 0
 
@@ -16,17 +16,18 @@ Esta pasta armazena as capturas reais da controladora **Fardriver ND72450** usad
    - **BUG-07:** Confirmação de que o keep-alive (`AA 13 EC 07 01 F1 F8 07`) já cicla os 55 blocos de flash sem `SysCmd 0x06`
    - **BUG-12:** Valores reais de `ThrottleLow`/`ThrottleHigh` em `Addr06` bytes `4..5`
 
-## Como capturar com segurança (somente leitura)
+## Captura somente leitura
 
-Com o adaptador USB-TTL conectado à ND72450, execute na pasta `Telemetria_2027/FardriverPro/tools/`:
+Execute em `Telemetria_2027/FardriverPro/`, com Python e PySerial no mesmo ambiente. Use a porta indicada por `--list` no lugar de `COMx`.
 
 ```powershell
-..\..\..\..\Telemetria_2026\Fardriver_pro\.venv\Scripts\python.exe capture_fardriver.py --list
-..\..\..\..\Telemetria_2026\Fardriver_pro\.venv\Scripts\python.exe capture_fardriver.py --port COMx --duration 60 --out ..\fixtures\telemetry_session_60s.bin
+python -m pip install pyserial
+python .\tools\capture_fardriver.py --list
+python .\tools\capture_fardriver.py --port COMx --duration 60 --out .\fixtures\telemetry_session_60s.bin
 ```
 
 Para inspecionar os blocos de um backup `.HEB` real:
 
 ```powershell
-..\..\..\..\Telemetria_2026\Fardriver_pro\.venv\Scripts\python.exe capture_fardriver.py --inspect-heb ..\fixtures\sample_backup_a.heb
+python .\tools\capture_fardriver.py --inspect-heb .\fixtures\sample_backup_a.heb
 ```

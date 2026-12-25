@@ -14,8 +14,6 @@ Telemetria_2026/
 │   │   └── START_TELEMETRIA.bat ← Inicialização com 1 clique
 │   └── LoRa Base/         ← Firmware da estação base LoRa (ESP32)
 │
-├── Firmware/              ← Firmwares embarcados (pasta geral)
-│
 ├── Firmware Heltec esp32 LoRa sx1276/
 │   └── Firmware_LoRa_Central_Hub.ino ← Hub central LoRa (2 canais)
 │
@@ -32,7 +30,7 @@ Telemetria_2026/
 
 ## 🚀 Como Iniciar — Estação Base (Produção)
 
-> Requer: Node.js instalado **ou** usar o Node.js portátil embutido no ZIP.
+Use o pacote portátil preparado ou siga a [preparação da estação web](estação%20base/estação%20base%20web/README.md#ambiente-de-desenvolvimento) para instalar as dependências e gerar o painel antes de operar offline.
 
 1. Navegue até `estação base/estação base web/`
 2. Execute `START_TELEMETRIA.bat` (duplo clique)
