@@ -36,6 +36,19 @@ public sealed class StorageAndReportTests
                 LatestTelemetry = samples[^1],
                 Samples = samples,
                 Errors = [new ErrorEntry(DateTimeOffset.Now, 5, FardriverErrorCatalog.GetDescription(5))],
+                Parameters = new ControllerParameters
+                {
+                    MaxLineCurrA = 120,
+                    MaxPhaseCurrA = 320,
+                    PolePairs = 5,
+                    MaxSpeedRpm = 5500,
+                    StartKi = 6,
+                    MidKi = 6,
+                    MaxKi = 9,
+                    StartKp = 60,
+                    MidKp = 60,
+                    MaxKp = 90
+                },
                 SessionLabel = "Teste Unitário"
             });
 
@@ -43,11 +56,50 @@ public sealed class StorageAndReportTests
             Assert.Contains("data:image/png;base64,", html, StringComparison.Ordinal);
             Assert.Contains("1 falha(s) registrada(s)", html, StringComparison.Ordinal);
             Assert.Contains("FALHA DE TENSÃO", html, StringComparison.Ordinal);
+            Assert.Contains("graficoTemperaturas", html, StringComparison.Ordinal);
+            Assert.Contains("graficoPotenciaAcelerador", html, StringComparison.Ordinal);
+            Assert.Contains("Distribuição por Faixa de Rotação", html, StringComparison.Ordinal);
+            Assert.Contains("Mapa Ratio / Regeneração por RPM", html, StringComparison.Ordinal);
+            Assert.Contains("120 A / 320 A", html, StringComparison.Ordinal);
+            Assert.Contains("Wh", html, StringComparison.Ordinal);
         }
         finally
         {
             Directory.Delete(tempDir, recursive: true);
         }
+    }
+
+    [Fact]
+    public void HtmlReport_PreservesPeaksAcrossDownsamplingAndComputesEnergyWh()
+    {
+        var t0 = new DateTimeOffset(2026, 11, 19, 12, 0, 0, TimeSpan.Zero);
+        var samples = new List<TelemetrySnapshot>(3000);
+        for (int i = 0; i < 3000; i++)
+        {
+            bool isSpike = i == 1503;
+            samples.Add(new TelemetrySnapshot
+            {
+                TimestampUtc = t0.AddSeconds(i * 0.1), // 300 s (5 min)
+                Rpm = isSpike ? 5120 : 2000,
+                VoltageV = isSpike ? 41.2 : 52.0,
+                CurrentA = isSpike ? 185.5 : 20.0,
+                PowerW = isSpike ? 7642.6 : 1040.0,
+                BatterySocPct = 90
+            });
+        }
+
+        var html = HtmlReportGenerator.GenerateHtml(new ReportSessionData
+        {
+            LatestTelemetry = samples[^1],
+            Samples = samples,
+            Errors = [],
+            SessionLabel = "Teste Picos"
+        });
+
+        Assert.Contains("5120", html, StringComparison.Ordinal);
+        Assert.Contains("185.5", html, StringComparison.Ordinal);
+        Assert.Contains("41.2", html, StringComparison.Ordinal);
+        Assert.Contains("04:59", html, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -33,6 +33,14 @@ public static class Icons
     public static readonly Geometry Phase = F(Dot(10, 10, 1.4), "M3.5 10c1.8-4.5 4.2-4.5 6.5 0s4.7 4.5 6.5 0");
     public static readonly Geometry Export = F(null, "M10 3.5v9M6.5 9l3.5 3.5L13.5 9M4 15.5h12");
     public static readonly Geometry Alert = F(Dot(10, 13.8, 0.9), "M10 3.5 17 16H3zM10 8.2v3.2");
+    public static readonly Geometry Play = F("M6.5 4.5 16 10l-9.5 5.5z");
+    public static readonly Geometry Pause = F(Cap(5.5, 4.5, 3, 11) + Cap(11.5, 4.5, 3, 11));
+    public static readonly Geometry History = F(null, "M4 10a6 6 0 1 0 1.8-4.3L4 7.5M4 4v3.5h3.5M10 6.5v3.8l2.5 1.5");
+    public static readonly Geometry Compare = F(null, "M4 6.5h10M11 3.5l3 3-3 3M16 13.5H6M9 10.5l-3 3 3 3");
+    public static readonly Geometry Shield = F(null, "M10 2.8 16 5.2v4.6c0 3.7-2.6 6.2-6 7.4-3.4-1.2-6-3.7-6-7.4V5.2z");
+    public static readonly Geometry Moon = F("M15.4 12.6A5.6 5.6 0 0 1 7.4 4.6a6.4 6.4 0 1 0 8 8z");
+    public static readonly Geometry Sun = F(Dot(10, 10, 3.2), "M10 2.8v1.6M10 15.6v1.6M2.8 10h1.6M15.6 10h1.6M4.9 4.9l1.1 1.1M14 14l1.1 1.1M15.1 4.9 14 6M6 14l-1.1 1.1");
+    public static readonly Geometry Contrast = F("M10 3.5a6.5 6.5 0 0 1 0 13z", "M10 3.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13z");
 
     private static Geometry F(string? fill, string? stroke = null)
     {

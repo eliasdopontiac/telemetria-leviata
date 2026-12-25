@@ -1,5 +1,7 @@
+using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using FardriverPro.Ui.ViewModels;
 using ScottPlot.Plottables;
 using ScottPlot.WPF;
@@ -19,6 +21,29 @@ public partial class DashboardView : UserControl
         DataContextChanged += OnDataContextChanged;
         Loaded += (_, _) => ApplyPlotTheme(Theme.CurrentPalette);
         Theme.ThemeChanged += palette => Dispatcher.InvokeAsync(() => ApplyPlotTheme(palette));
+
+        AttachHover(PlotVoltage, "Tensão", "V", "F1");
+        AttachHover(PlotCurrent, "Corrente", "A", "F1");
+        AttachHover(PlotRpm, "Rotação", "RPM", "F0");
+    }
+
+    private void AttachHover(WpfPlot plot, string label, string unit, string format)
+    {
+        plot.MouseMove += (_, e) =>
+        {
+            if (_boundVm is null) return;
+            Point pos = e.GetPosition(plot);
+            var px = new ScottPlot.Pixel((float)pos.X, (float)pos.Y);
+            var coords = plot.Plot.GetCoordinates(px);
+            _boundVm.HoverReadoutText = string.Create(
+                CultureInfo.InvariantCulture,
+                $"Cursor · t={coords.X:F1} s · {label}: {coords.Y.ToString(format, CultureInfo.InvariantCulture)} {unit}");
+        };
+        plot.MouseLeave += (_, _) =>
+        {
+            if (_boundVm is not null)
+                _boundVm.HoverReadoutText = "Passe o cursor sobre um gráfico para inspecionar";
+        };
     }
 
     private void OnDataContextChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -31,12 +56,12 @@ public partial class DashboardView : UserControl
             _boundVm.PlotDataUpdated += OnPlotDataUpdated;
     }
 
-    private void OnPlotDataUpdated(double[] xs, double[] volts, double[] currs, double[] rpms)
+    private void OnPlotDataUpdated(double[] xs, double[] volts, double[] currs, double[] rpms, double windowSeconds)
     {
         var palette = Theme.CurrentPalette;
-        _voltScatter = UpdateSeries(PlotVoltage, _voltScatter, xs, volts, ToScottColor(palette.PlotVoltage));
-        _currScatter = UpdateSeries(PlotCurrent, _currScatter, xs, currs, ToScottColor(palette.PlotCurrent));
-        _rpmScatter = UpdateSeries(PlotRpm, _rpmScatter, xs, rpms, ToScottColor(palette.PlotRpm));
+        _voltScatter = UpdateSeries(PlotVoltage, _voltScatter, xs, volts, ToScottColor(palette.PlotVoltage), windowSeconds);
+        _currScatter = UpdateSeries(PlotCurrent, _currScatter, xs, currs, ToScottColor(palette.PlotCurrent), windowSeconds);
+        _rpmScatter = UpdateSeries(PlotRpm, _rpmScatter, xs, rpms, ToScottColor(palette.PlotRpm), windowSeconds);
     }
 
     private void ApplyPlotTheme(ThemePalette palette)
@@ -59,7 +84,8 @@ public partial class DashboardView : UserControl
         Scatter? previous,
         double[] xs,
         double[] ys,
-        ScottPlot.Color lineColor)
+        ScottPlot.Color lineColor,
+        double windowSeconds)
     {
         if (previous is not null)
             control.Plot.Remove(previous);
@@ -71,12 +97,12 @@ public partial class DashboardView : UserControl
             StyleScatter(next, lineColor);
 
             double xMin = xs[0];
-            double xMax = Math.Max(xMin + 10.0, xs[^1]);
+            double xMax = Math.Max(xMin + windowSeconds, xs[^1]);
             control.Plot.Axes.SetLimitsX(xMin, xMax);
         }
         else
         {
-            control.Plot.Axes.SetLimitsX(0, 10);
+            control.Plot.Axes.SetLimitsX(0, windowSeconds);
         }
 
         control.Refresh();

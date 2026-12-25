@@ -1,44 +1,92 @@
 import React from 'react';
+import { Card } from './ui/card';
+import { cn } from '../lib/utils';
 
 const colorSchemes = {
-  primary:  { icon: 'rgba(0,242,254,0.1)', iconBorder: 'rgba(0,242,254,0.3)', iconText: '#00f2fe', value: '#00f2fe', bar: '#00f2fe' },
-  solar:    { icon: 'rgba(255,183,3,0.1)',  iconBorder: 'rgba(255,183,3,0.3)',  iconText: '#ffb703', value: '#ffb703', bar: '#ffb703' },
-  battery:  { icon: 'rgba(0,230,118,0.1)',  iconBorder: 'rgba(0,230,118,0.3)',  iconText: '#00e676', value: '#00e676', bar: '#00e676' },
-  danger:   { icon: 'rgba(255,23,68,0.1)',  iconBorder: 'rgba(255,23,68,0.3)',  iconText: '#ff1744', value: '#ff1744', bar: '#ff1744' },
-  warning:  { icon: 'rgba(255,145,0,0.1)',  iconBorder: 'rgba(255,145,0,0.3)',  iconText: '#ff9100', value: '#ff9100', bar: '#ff9100' },
+  primary: {
+    iconWrap: 'border-[#3fb0fe]/30 bg-[#3fb0fe]/10',
+    iconColor: '#3fb0fe',
+    text: 'text-[#3fb0fe]',
+    bar: 'bg-[#3fb0fe]',
+  },
+  royal: {
+    iconWrap: 'border-[#024ed7]/50 bg-[#024ed7]/15',
+    iconColor: '#60a5fa',
+    text: 'text-[#60a5fa]',
+    bar: 'bg-[#024ed7]',
+  },
+  solar: {
+    iconWrap: 'border-[#f59e0b]/35 bg-[#f59e0b]/10',
+    iconColor: '#fbbf24',
+    text: 'text-[#fbbf24]',
+    bar: 'bg-[#f59e0b]',
+  },
+  battery: {
+    iconWrap: 'border-[#22c55e]/35 bg-[#22c55e]/10',
+    iconColor: '#4ade80',
+    text: 'text-[#4ade80]',
+    bar: 'bg-[#22c55e]',
+  },
+  warning: {
+    iconWrap: 'border-[#ff6705]/40 bg-[#ff6705]/12',
+    iconColor: '#ff8a3d',
+    text: 'text-[#ff8a3d]',
+    bar: 'bg-[#ff6705]',
+  },
+  danger: {
+    iconWrap: 'border-[#ef4444]/45 bg-[#ef4444]/12',
+    iconColor: '#f87171',
+    text: 'text-[#f87171]',
+    bar: 'bg-[#ef4444]',
+  },
 };
 
-export default function MetricCard({ title, value, unit, subtitle, icon: Icon, colorScheme = 'primary', progress, statusLed }) {
+export default function MetricCard({
+  title,
+  value,
+  unit,
+  subtitle,
+  subtext,
+  icon: Icon,
+  colorScheme = 'primary',
+  progress,
+  progressMax = 100,
+  statusLed,
+}) {
   const theme = colorSchemes[colorScheme] || colorSchemes.primary;
+  const displaySub = subtitle || subtext;
+  const pct = typeof progress === 'number'
+    ? Math.min(100, Math.max(0, (progress / (progressMax || 100)) * 100))
+    : null;
 
   return (
-    <div className="metric-card">
+    <Card className="metric-card">
       <div className="metric-top">
         <span className="metric-label">{title}</span>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          {statusLed && <span className={`led led-${statusLed}`} />}
+        <div className="flex items-center gap-1.5 shrink-0">
+          {statusLed && <span className={`led led-${statusLed}`} aria-hidden="true" />}
           {Icon && (
-            <div style={{ padding: 5, borderRadius: 8, border: `1px solid ${theme.iconBorder}`, background: theme.icon }}>
-              <Icon size={14} weight="duotone" color={theme.iconText} />
+            <div className={cn('rounded-md border p-1', theme.iconWrap)}>
+              <Icon size={13} weight="duotone" color={theme.iconColor} />
             </div>
           )}
         </div>
       </div>
 
       <div className="metric-value-row">
-        <span className="metric-value" style={{ color: theme.value, textShadow: `0 0 10px ${theme.value}40`, transition: 'color var(--duration-modal) var(--ease-out), text-shadow var(--duration-modal) var(--ease-out)' }}>
+        <span className={cn('metric-value tabular-nums', theme.text)}>
           {value !== undefined && value !== null ? value : '--'}
         </span>
         {unit && <span className="metric-unit">{unit}</span>}
       </div>
 
-      {subtitle && <div className="metric-subtitle">{subtitle}</div>}
+      {displaySub && <div className="metric-subtitle">{displaySub}</div>}
 
-      {typeof progress === 'number' && (
-        <div className="metric-bar">
-          <div className="metric-bar-fill" style={{ width: `${Math.min(100, Math.max(0, progress))}%`, background: theme.bar }} />
+      {pct !== null && (
+        <div className="metric-bar" aria-hidden="true">
+          <div className={cn('metric-bar-fill', theme.bar)} style={{ width: `${pct}%` }} />
         </div>
       )}
-    </div>
+    </Card>
   );
 }

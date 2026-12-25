@@ -129,7 +129,7 @@ void setup() {
     boatData.sync_byte = 0xAA;
 }
 
-unsigned long lastKA = 0, lastSend = 0;
+unsigned long lastKA = 0, lastSend = 0, lastEspNow = 0;
 
 void loop() {
     heltec_loop();
@@ -182,6 +182,13 @@ void loop() {
     }
     parseMPPT();
 
+    // Canal 1 (Alta Frequência - 1 Hz): ESP-NOW -> Gateway LTE SIM7000G
+    if (millis() - lastEspNow >= 1000) {
+        lastEspNow = millis();
+        esp_now_send(lilygoAddress, (uint8_t *) &boatData, sizeof(boatData));
+    }
+
+    // Canal 2 (Longo Alcance - 5 s): LoRa SF12 P2P
     static bool tx_in_progress = false;
     if (millis() - lastSend > 5000) { // SF12: airtime ~2.8s, intervalo precisa ser maior
         lastSend = millis();
@@ -196,8 +203,6 @@ void loop() {
         Serial.print("OUT_BYTES: ");
         for (int i = 0; i < min((int)sizeof(boatData), 12); i++) Serial.printf("%02X ", p[i]);
         Serial.println();
-
-        esp_now_send(lilygoAddress, (uint8_t *) &boatData, sizeof(boatData));
 
         int state = radio.startTransmit((uint8_t*)&boatData, sizeof(boatData));
         if (state == RADIOLIB_ERR_NONE) {

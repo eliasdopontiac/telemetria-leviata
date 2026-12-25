@@ -23,6 +23,7 @@ public sealed class FardriverFrameParser
 
         var frames = new List<ParsedFrame>();
         int cursor = 0;
+        Span<byte> candidate = stackalloc byte[FardriverRegisters.FrameSizeBytes];
 
         while (cursor + FardriverRegisters.FrameSizeBytes <= _buffer.Count)
         {
@@ -32,7 +33,6 @@ public sealed class FardriverFrameParser
                 continue;
             }
 
-            Span<byte> candidate = stackalloc byte[FardriverRegisters.FrameSizeBytes];
             for (int i = 0; i < FardriverRegisters.FrameSizeBytes; i++)
                 candidate[i] = _buffer[cursor + i];
 

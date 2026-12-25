@@ -10,6 +10,7 @@ import SerialModal from './components/SerialModal';
 import SessionModal from './components/SessionModal';
 import OnlineSyncModal from './components/OnlineSyncModal';
 import LoginModal from './components/LoginModal';
+import { Toaster } from './components/ui/sonner';
 import { AuthProvider } from './context/AuthContext';
 
 import DashboardPage from './pages/DashboardPage';
@@ -129,34 +130,29 @@ export default function App() {
             </Routes>
           </div>
 
-          {isSerialModalOpen && (
-            <SerialModal
-              isOpen={isSerialModalOpen}
-              onClose={() => setIsSerialModalOpen(false)}
-              serialStatus={serialStatus}
-            />
-          )}
+          <SerialModal
+            isOpen={isSerialModalOpen}
+            onClose={() => setIsSerialModalOpen(false)}
+            serialStatus={serialStatus}
+          />
 
-          {isSessionModalOpen && (
-            <SessionModal
-              isOpen={isSessionModalOpen}
-              onClose={() => setIsSessionModalOpen(false)}
-              sessaoAtiva={sessaoAtiva}
-              onSessaoChanged={(s) => {
-                setSessaoAtiva(s);
-                setIsSessionModalOpen(false);
-              }}
-            />
-          )}
+          <SessionModal
+            isOpen={isSessionModalOpen}
+            onClose={() => setIsSessionModalOpen(false)}
+            sessaoAtiva={sessaoAtiva}
+            onSessaoChanged={(s) => {
+              setSessaoAtiva(s);
+              setIsSessionModalOpen(false);
+            }}
+          />
 
-          {isOnlineSyncModalOpen && (
-            <OnlineSyncModal
-              isOpen={isOnlineSyncModalOpen}
-              onClose={() => setIsOnlineSyncModalOpen(false)}
-            />
-          )}
+          <OnlineSyncModal
+            isOpen={isOnlineSyncModalOpen}
+            onClose={() => setIsOnlineSyncModalOpen(false)}
+          />
 
           <LoginModal />
+          <Toaster />
         </div>
       </Router>
     </AuthProvider>

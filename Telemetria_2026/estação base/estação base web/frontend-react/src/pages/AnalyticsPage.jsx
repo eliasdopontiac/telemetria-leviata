@@ -1,6 +1,7 @@
 import React from 'react';
 import { ChartLineUp } from '@phosphor-icons/react';
 import TelemetryCharts from '../components/TelemetryCharts';
+import LapReplayMap from '../components/LapReplayMap';
 
 export default function AnalyticsPage({ history }) {
   return (
@@ -12,6 +13,7 @@ export default function AnalyticsPage({ history }) {
         </span>
       </h2>
       <div style={{ flex: 1, minHeight: '600px', display: 'flex', flexDirection: 'column', gap: '16px' }}>
+        <LapReplayMap currentHistory={history} />
         {history && history.length > 0 ? (
           <TelemetryCharts history={history} />
         ) : (

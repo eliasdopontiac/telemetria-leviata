@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
+using System.Windows.Media;
 using System.Windows.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -22,7 +23,9 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private readonly Dispatcher _dispatcher;
     private readonly ISerialPortDiscovery _portDiscovery;
     private readonly SerialTransport _transport;
+    private readonly FardriverWriter _writer;
     private readonly DispatcherTimer _demoTimer;
+    private readonly DispatcherTimer _replayTimer;
     private readonly DispatcherTimer _staleRefreshTimer;
     private readonly SyntheticTelemetrySource _demoSource = new();
 
@@ -48,7 +51,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     private bool _isDemoActive;
     [ObservableProperty] private bool _isConnectedOrDemo;
     [ObservableProperty] private bool _isLiveDotVisible;
-    [ObservableProperty] private string _modeBannerText = "Somente leitura · Fase 2.5";
+    [ObservableProperty] private string _modeBannerText = "Leitura COM + Loopback Virtual · Fase 3 offline";
 
     public bool IsDemoActive
     {
@@ -59,6 +62,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             {
                 if (value && !_demoTimer.IsEnabled)
                 {
+                    ExitReplayIfActive();
                     if (_transport.State != ConnectionState.Disconnected)
                         _ = _transport.DisconnectAsync();
                     StartDemo();
@@ -89,6 +93,31 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         set { if (value) SelectedTheme = AppThemePreference.System; }
     }
 
+    public Geometry ThemeIconGeometry => SelectedTheme switch
+    {
+        AppThemePreference.Dark => Icons.Moon,
+        AppThemePreference.Light => Icons.Sun,
+        _ => Icons.Contrast
+    };
+
+    public string ThemeToolTip => SelectedTheme switch
+    {
+        AppThemePreference.Dark => "Tema: Escuro · Clique para Claro",
+        AppThemePreference.Light => "Tema: Claro · Clique para Sistema",
+        _ => "Tema: Sistema · Clique para Escuro"
+    };
+
+    [RelayCommand]
+    public void CycleTheme()
+    {
+        SelectedTheme = SelectedTheme switch
+        {
+            AppThemePreference.Dark => AppThemePreference.Light,
+            AppThemePreference.Light => AppThemePreference.System,
+            _ => AppThemePreference.Dark
+        };
+    }
+
     public MainViewModel(bool startInDemoMode, AppSettings settings)
     {
         _dispatcher = Application.Current?.Dispatcher ?? Dispatcher.CurrentDispatcher;
@@ -97,16 +126,27 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         _portDiscovery = new SystemSerialPortDiscovery();
         _transport = new SerialTransport();
+        _writer = new FardriverWriter(_transport);
+        Parameters.AttachWriter(_writer);
+
         _transport.ConnectionStateChanged += OnTransportStateChanged;
         _transport.TelemetryUpdated += OnTransportTelemetryUpdated;
         _transport.ParametersUpdated += OnTransportParametersUpdated;
         _transport.ErrorRecorded += OnTransportErrorRecorded;
+
+        Dashboard.ExitReplayRequested += ExitReplayIfActive;
 
         _demoTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
             Interval = TimeSpan.FromMilliseconds(100)
         };
         _demoTimer.Tick += (_, _) => ProcessDemoTick();
+
+        _replayTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
+        {
+            Interval = TimeSpan.FromMilliseconds(100)
+        };
+        _replayTimer.Tick += (_, _) => Dashboard.AdvanceReplayStep();
 
         _staleRefreshTimer = new DispatcherTimer(DispatcherPriority.Background, _dispatcher)
         {
@@ -133,6 +173,8 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         OnPropertyChanged(nameof(IsDarkThemeSelected));
         OnPropertyChanged(nameof(IsLightThemeSelected));
         OnPropertyChanged(nameof(IsSystemThemeSelected));
+        OnPropertyChanged(nameof(ThemeIconGeometry));
+        OnPropertyChanged(nameof(ThemeToolTip));
     }
 
     [RelayCommand]
@@ -140,25 +182,22 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     {
         var ports = _portDiscovery.GetAvailablePorts();
         AvailablePorts.Clear();
-        if (ports.Count == 0)
-        {
-            AvailablePorts.Add("Nenhuma porta detectada");
-            SelectedPort = AvailablePorts[0];
-        }
-        else
-        {
-            foreach (var p in ports)
-                AvailablePorts.Add(p);
 
-            SelectedPort = !string.IsNullOrWhiteSpace(_settings.LastComPort) && ports.Contains(_settings.LastComPort)
-                ? _settings.LastComPort
-                : ports[0];
-        }
+        foreach (var p in ports)
+            AvailablePorts.Add(p);
+
+        // Sempre disponibiliza a Controladora ND72450 Virtual (Loopback CRC16 completo) para testes offline
+        AvailablePorts.Add(VirtualFardriverPort.VirtualPortName);
+
+        SelectedPort = !string.IsNullOrWhiteSpace(_settings.LastComPort) && AvailablePorts.Contains(_settings.LastComPort)
+            ? _settings.LastComPort
+            : AvailablePorts[0];
     }
 
     [RelayCommand]
     public async Task ToggleConnectionAsync()
     {
+        ExitReplayIfActive();
         if (IsDemoActive)
             IsDemoActive = false;
 
@@ -171,21 +210,35 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             return;
         }
 
-        if (string.IsNullOrWhiteSpace(SelectedPort) || SelectedPort.Contains("Nenhuma", StringComparison.OrdinalIgnoreCase))
+        if (string.IsNullOrWhiteSpace(SelectedPort))
         {
-            MessageBox.Show("Conecte o adaptador USB-TTL ou ative o Modo Demo.", "Fardriver Pro", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Selecione uma porta COM ou 'ND72450 Virtual (Loopback)'.", "Fardriver Pro", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
+        bool isVirtual = string.Equals(SelectedPort, VirtualFardriverPort.VirtualPortName, StringComparison.Ordinal);
+
         Dashboard.ResetSession();
         ErrorLog.Clear();
-        StartNewRecorder($"live_{SelectedPort}");
+        StartNewRecorder(isVirtual ? "virtual_loopback" : $"live_{SelectedPort}");
 
         try
         {
             _settings = _settings with { LastComPort = SelectedPort };
             AppSettingsStore.Save(_settings);
-            await _transport.ConnectAsync(SelectedPort);
+
+            if (isVirtual)
+            {
+                await _transport.ConnectWithAdapterAsync(
+                    VirtualFardriverPort.VirtualPortName,
+                    () => new VirtualFardriverPort(),
+                    isVirtual: true);
+            }
+            else
+            {
+                await _transport.ConnectAsync(SelectedPort);
+            }
+
             IsConnectedOrDemo = true;
         }
         catch (Exception ex)
@@ -193,8 +246,64 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             CloseRecorder();
             IsConnectedOrDemo = false;
             IsLiveDotVisible = false;
-            MessageBox.Show($"Não foi possível abrir a porta {SelectedPort}.\n\n{ex.Message}", "Falha na Conexão", MessageBoxButton.OK, MessageBoxImage.Error);
+            MessageBox.Show($"Não foi possível abrir {SelectedPort}.\n\n{ex.Message}", "Falha na Conexão", MessageBoxButton.OK, MessageBoxImage.Error);
         }
+    }
+
+    [RelayCommand]
+    public async Task OpenReplaySessionAsync()
+    {
+        var dlg = new OpenFileDialog
+        {
+            Title = "Abrir Sessão Gravada para Replay (.CSV ou .BIN)",
+            Filter = "Sessões Fardriver (*.csv;*.bin)|*.csv;*.bin|CSV (*.csv)|*.csv|Dump Serial Binário (*.bin)|*.bin|Todos (*.*)|*.*"
+        };
+        if (dlg.ShowDialog() != true) return;
+
+        try
+        {
+            ReplaySession session = Path.GetExtension(dlg.FileName).Equals(".bin", StringComparison.OrdinalIgnoreCase)
+                ? RawSessionDumpReader.LoadBinFile(dlg.FileName)
+                : SessionReplayReader.LoadCsvFile(dlg.FileName);
+
+            if (IsDemoActive)
+                StopDemo();
+            if (_transport.State != ConnectionState.Disconnected)
+                await _transport.DisconnectAsync();
+            CloseRecorder();
+
+            ErrorLog.Clear();
+            foreach (var err in session.Errors)
+                ErrorLog.AddEntry(err);
+
+            if (session.Parameters is not null)
+                Parameters.LoadFromParameters(session.Parameters, $"Flash reconstruída do dump: {session.SourceName}");
+
+            Dashboard.LoadReplaySession(session);
+            IsConnectedOrDemo = true;
+            IsLiveDotVisible = true;
+            StatusBadgeText = "replay";
+            ModeBannerText = $"Replay offline · {session.SourceName}";
+            FooterReadingText = $"Replay carregado · {session.Samples.Count} amostras";
+            _replayTimer.Start();
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show($"Não foi possível abrir a sessão:\n{ex.Message}", "Erro ao Abrir Sessão", MessageBoxButton.OK, MessageBoxImage.Error);
+        }
+    }
+
+    private void ExitReplayIfActive()
+    {
+        if (!Dashboard.IsReplayMode) return;
+        _replayTimer.Stop();
+        Dashboard.ExitReplay();
+        Dashboard.ResetSession();
+        IsConnectedOrDemo = false;
+        IsLiveDotVisible = false;
+        StatusBadgeText = "desligado";
+        FooterReadingText = "Sem leituras na sessão";
+        ModeBannerText = "Leitura COM + Loopback Virtual · Fase 3 offline";
     }
 
     [RelayCommand]
@@ -210,7 +319,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         try
         {
             var parsed = HebParser.ParseFile(dlg.FileName);
-            Parameters.LoadFromParameters(parsed, $"Backup .HEB carregado: {Path.GetFileName(dlg.FileName)}");
+            Parameters.LoadFromParameters(parsed, $"Backup .HEB carregado: {Path.GetFileName(dlg.FileName)}", dlg.FileName);
             MessageBox.Show("Arquivo .HEB lido com sucesso (offsets corrigidos).", "Fardriver Pro", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex)
@@ -301,7 +410,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         var samples = Dashboard.GetSamplesSnapshot();
         if (samples.Count == 0)
         {
-            MessageBox.Show("Inicie a conexão ou o Modo Demo para gerar o relatório.", "Sem Dados", MessageBoxButton.OK, MessageBoxImage.Warning);
+            MessageBox.Show("Inicie a conexão, o Modo Demo ou abra uma sessão gravada para gerar o relatório.", "Sem Dados", MessageBoxButton.OK, MessageBoxImage.Warning);
             return;
         }
 
@@ -315,12 +424,18 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
         try
         {
-            string label = IsDemoActive ? "Simulação (--demo)" : $"Porta {SelectedPort}";
+            string label = Dashboard.IsReplayMode
+                ? $"Replay ({Dashboard.ReplaySourceName})"
+                : IsDemoActive
+                    ? "Simulação (--demo)"
+                    : $"Porta {SelectedPort}";
+
             HtmlReportGenerator.WriteHtmlFile(new ReportSessionData
             {
                 LatestTelemetry = Dashboard.LatestSnapshot,
                 Samples = samples,
                 Errors = ErrorLog.GetAllEntries(),
+                Parameters = Parameters.CurrentParameters.HasAnyData ? Parameters.BuildSnapshotForExport() : null,
                 SessionLabel = label
             }, dlg.FileName);
 
@@ -345,6 +460,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ConnectButtonText = "Conectar";
         ModeBannerText = "Simulação --demo · Somente leitura";
 
+        Parameters.UpdateWriteSessionContext(ConnectionState.Disconnected, false);
         Parameters.LoadFromParameters(SyntheticTelemetrySource.CreateDemoParameters(), "Parâmetros simulados (--demo)");
         StartNewRecorder("demo");
         _demoTimer.Start();
@@ -361,7 +477,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
         ConnectionState = ConnectionState.Disconnected;
         StatusBadgeText = "desligado";
         FooterReadingText = "Sem leituras na sessão";
-        ModeBannerText = "Somente leitura · Fase 2.5";
+        ModeBannerText = "Leitura COM + Loopback Virtual · Fase 3 offline";
         Dashboard.UpdateConnectionState(ConnectionState.Disconnected, null);
     }
 
@@ -381,7 +497,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
             IsLiveDotVisible = state == ConnectionState.ConnectedLive;
             StatusBadgeText = state switch
             {
-                ConnectionState.ConnectedLive => "ao vivo",
+                ConnectionState.ConnectedLive => _transport.IsVirtualSession ? "virtual" : "ao vivo",
                 ConnectionState.Connecting => "conectando…",
                 ConnectionState.Stale => "sem dado",
                 ConnectionState.Faulted => "falha serial",
@@ -391,6 +507,11 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
                 ? "Desconectar"
                 : "Conectar";
             IsConnectedOrDemo = state is ConnectionState.ConnectedLive or ConnectionState.Stale;
+            ModeBannerText = state == ConnectionState.ConnectedLive && _transport.IsVirtualSession
+                ? "ND72450 Virtual (Loopback) · Escrita RMW liberada"
+                : "Leitura COM + Loopback Virtual · Fase 3 offline";
+
+            Parameters.UpdateWriteSessionContext(state, _transport.IsVirtualSession);
             Dashboard.UpdateConnectionState(state, _transport.LastValidPacketUtc);
         });
     }
@@ -407,7 +528,7 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
 
     private void OnTransportParametersUpdated(ControllerParameters parameters)
     {
-        _dispatcher.InvokeAsync(() => Parameters.LoadFromParameters(parameters, $"Flash lida via {SelectedPort}"));
+        _dispatcher.InvokeAsync(() => Parameters.LoadFromParameters(parameters, $"Flash lida via {_transport.ConnectedPortName}"));
     }
 
     private void OnTransportErrorRecorded(ErrorEntry entry)
@@ -434,8 +555,10 @@ public sealed partial class MainViewModel : ObservableObject, IDisposable
     public void Dispose()
     {
         _demoTimer.Stop();
+        _replayTimer.Stop();
         _staleRefreshTimer.Stop();
         CloseRecorder();
+        _writer.Dispose();
         _transport.DisposeAsync().AsTask().GetAwaiter().GetResult();
     }
 }

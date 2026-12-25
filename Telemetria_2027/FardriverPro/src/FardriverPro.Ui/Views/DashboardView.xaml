@@ -4,8 +4,12 @@
              xmlns:ui="clr-namespace:FardriverPro.Ui"
              xmlns:controls="clr-namespace:FardriverPro.Ui.Controls"
              xmlns:scott="clr-namespace:ScottPlot.WPF;assembly=ScottPlot.WPF">
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="BoolVis" />
+    </UserControl.Resources>
     <Grid Margin="20,16,20,18">
         <Grid.RowDefinitions>
+            <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
             <RowDefinition Height="Auto" />
@@ -14,7 +18,7 @@
         </Grid.RowDefinitions>
 
         <!-- Cabeçalho -->
-        <Grid Grid.Row="0" Margin="0,0,0,14">
+        <Grid Grid.Row="0" Margin="0,0,0,12">
             <Grid.ColumnDefinitions>
                 <ColumnDefinition Width="*" />
                 <ColumnDefinition Width="Auto" />
@@ -66,14 +70,80 @@
             </StackPanel>
         </Grid>
 
+        <!-- Barra de Replay Offline (.CSV / .BIN) — visível apenas durante replay -->
+        <Border Grid.Row="1"
+                Visibility="{Binding IsReplayMode, Converter={StaticResource BoolVis}}"
+                Background="{DynamicResource Card.Fill}"
+                BorderBrush="{DynamicResource Accent}"
+                BorderThickness="1"
+                CornerRadius="8"
+                Padding="12,8"
+                Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+
+                <Button Grid.Column="0"
+                        Content="{Binding ReplayPlayButtonText}"
+                        Command="{Binding ToggleReplayPlayPauseCommand}"
+                        Style="{StaticResource AccentButtonStyle}"
+                        Padding="12,5"
+                        Margin="0,0,8,0" />
+
+                <Button Grid.Column="1"
+                        Command="{Binding CycleReplaySpeedCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="10,5"
+                        Margin="0,0,12,0"
+                        ToolTip="Alterar velocidade de reprodução">
+                    <TextBlock Text="{Binding ReplaySpeed, StringFormat={}{0}x}" Typography.NumeralAlignment="Tabular" />
+                </Button>
+
+                <StackPanel Grid.Column="2" VerticalAlignment="Center" Margin="0,0,12,0">
+                    <TextBlock Text="REPLAY OFFLINE" FontSize="10" FontWeight="Bold" Foreground="{DynamicResource Accent.Text}" />
+                    <TextBlock Text="{Binding ReplaySourceName}" FontSize="11.5" Foreground="{DynamicResource Text.Secondary}" MaxWidth="180" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+
+                <Slider Grid.Column="3"
+                        Minimum="0"
+                        Maximum="{Binding ReplayMaxIndex}"
+                        Value="{Binding ReplayIndex, Mode=TwoWay}"
+                        IsSnapToTickEnabled="True"
+                        TickFrequency="1"
+                        VerticalAlignment="Center"
+                        Margin="4,0,12,0" />
+
+                <TextBlock Grid.Column="4"
+                           Text="{Binding ReplayTimeText}"
+                           FontSize="11.5"
+                           FontWeight="SemiBold"
+                           Typography.NumeralAlignment="Tabular"
+                           Foreground="{DynamicResource Text.Secondary}"
+                           VerticalAlignment="Center"
+                           Margin="0,0,12,0" />
+
+                <Button Grid.Column="5"
+                        Content="Sair"
+                        Command="{Binding RequestExitReplayCommand}"
+                        Style="{StaticResource PrimaryButtonStyle}"
+                        Padding="10,5" />
+            </Grid>
+        </Border>
+
         <!-- Banner de Sem Dado / Stale -->
-        <controls:StaleBanner Grid.Row="1"
-                              Margin="0,0,0,12"
+        <controls:StaleBanner Grid.Row="2"
+                              Margin="0,0,0,10"
                               IsBannerVisible="{Binding IsStale}"
                               BannerMessage="{Binding StaleBannerMessage}" />
 
-        <!-- Linha 1 de KPIs (5 cards Joule com RingArc nos principais e barra Brasa em todos) -->
-        <UniformGrid Grid.Row="2" Columns="5" Margin="0,0,0,10">
+        <!-- Linha 1 de KPIs -->
+        <UniformGrid Grid.Row="3" Columns="5" Margin="0,0,0,10">
             <controls:MetricCard Title="Rotação (Motor)" Unit="RPM"
                                  Icon="{x:Static ui:Icons.Tachometer}"
                                  ShowRing="True"
@@ -89,6 +159,7 @@
                                  DeltaDisplay="{Binding VoltageDelta}"
                                  DeltaSign="{Binding VoltageDeltaSign}"
                                  Fraction="{Binding VoltageFraction}"
+                                 IsAlert="{Binding VoltageAlert}"
                                  IsStale="{Binding IsStale}"
                                  Margin="0,0,8,0" />
             <controls:MetricCard Title="Corrente Linha" Unit="A"
@@ -118,7 +189,7 @@
         </UniformGrid>
 
         <!-- Linha 2 de KPIs -->
-        <UniformGrid Grid.Row="3" Columns="5" Margin="0,0,0,14">
+        <UniformGrid Grid.Row="4" Columns="5" Margin="0,0,0,12">
             <controls:MetricCard Title="Torque" Unit="N·m"
                                  Icon="{x:Static ui:Icons.Torque}"
                                  DisplayValue="{Binding TorqueDisplay}"
@@ -155,19 +226,35 @@
                                  IsStale="{Binding IsStale}" />
         </UniformGrid>
 
-        <!-- Gráficos em tempo real (janela deslizante de 10 s) -->
-        <Grid Grid.Row="4">
+        <!-- Gráficos em tempo real com seletor de janela (10s / 30s / 60s) e leitura sob cursor -->
+        <Grid Grid.Row="5">
             <Grid.RowDefinitions>
                 <RowDefinition Height="Auto" />
                 <RowDefinition Height="*" />
             </Grid.RowDefinitions>
 
-            <TextBlock Grid.Row="0"
-                       Text="Análise de Desempenho em Tempo Real · janela de 10 s"
-                       FontSize="13.5"
-                       FontWeight="SemiBold"
-                       Foreground="{DynamicResource Text.Secondary}"
-                       Margin="0,0,0,8" />
+            <DockPanel Grid.Row="0" Margin="0,0,0,8" LastChildFill="True">
+                <Border DockPanel.Dock="Right" Style="{StaticResource SegmentTrack}" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton GroupName="ChartWindow" Style="{StaticResource Segment}" Content="10 s" Padding="9,3" FontSize="11.5" IsChecked="{Binding IsWindow10Selected}" />
+                        <RadioButton GroupName="ChartWindow" Style="{StaticResource Segment}" Content="30 s" Padding="9,3" FontSize="11.5" IsChecked="{Binding IsWindow30Selected}" />
+                        <RadioButton GroupName="ChartWindow" Style="{StaticResource Segment}" Content="60 s" Padding="9,3" FontSize="11.5" IsChecked="{Binding IsWindow60Selected}" />
+                    </StackPanel>
+                </Border>
+
+                <TextBlock DockPanel.Dock="Right"
+                           Text="{Binding HoverReadoutText}"
+                           Style="{StaticResource Caption}"
+                           Typography.NumeralAlignment="Tabular"
+                           VerticalAlignment="Center"
+                           Margin="0,0,14,0" />
+
+                <TextBlock Text="{Binding ChartSectionTitle}"
+                           FontSize="13.5"
+                           FontWeight="SemiBold"
+                           VerticalAlignment="Center"
+                           Foreground="{DynamicResource Text.Secondary}" />
+            </DockPanel>
 
             <UniformGrid Grid.Row="1" Columns="3">
                 <Border Background="{DynamicResource Card.Fill}"
@@ -176,7 +263,7 @@
                         CornerRadius="6"
                         Padding="8"
                         Margin="0,0,8,0">
-                    <scott:WpfPlot x:Name="PlotVoltage" MinHeight="210" />
+                    <scott:WpfPlot x:Name="PlotVoltage" MinHeight="200" />
                 </Border>
                 <Border Background="{DynamicResource Card.Fill}"
                         BorderBrush="{DynamicResource Card.Stroke}"
@@ -184,14 +271,14 @@
                         CornerRadius="6"
                         Padding="8"
                         Margin="0,0,8,0">
-                    <scott:WpfPlot x:Name="PlotCurrent" MinHeight="210" />
+                    <scott:WpfPlot x:Name="PlotCurrent" MinHeight="200" />
                 </Border>
                 <Border Background="{DynamicResource Card.Fill}"
                         BorderBrush="{DynamicResource Card.Stroke}"
                         BorderThickness="1"
                         CornerRadius="6"
                         Padding="8">
-                    <scott:WpfPlot x:Name="PlotRpm" MinHeight="210" />
+                    <scott:WpfPlot x:Name="PlotRpm" MinHeight="200" />
                 </Border>
             </UniformGrid>
         </Grid>

@@ -3,7 +3,7 @@ import CircularGauge from '../components/CircularGauge';
 import BatteryWidget from '../components/BatteryWidget';
 import LapTimer from '../components/LapTimer';
 import AlertBanner from '../components/AlertBanner';
-import BoatMap from '../components/BoatMap';
+import RaceMap from '../components/RaceMap';
 import MetricCard from '../components/MetricCard';
 import EnergyChartWidget from '../components/EnergyChartWidget';
 import FaultHistoryWidget from '../components/FaultHistoryWidget';
@@ -45,7 +45,7 @@ export default function DashboardPage({ currentTelemetry, history }) {
         {/* COLUNA CENTRAL: Mapa Ampliado + Cronômetro Compacto */}
         <div className="dashboard-col">
           <div style={{ flex: 2, minHeight: '400px' }}>
-            <BoatMap telemetryData={t} />
+            <RaceMap telemetryData={t} history={history} />
           </div>
           <div style={{ flex: 1, minHeight: '180px' }}>
             <LapTimer history={history} currentTelemetry={t} />

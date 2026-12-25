@@ -199,23 +199,87 @@ public static class HebParser
         if (data.Length < MinimumLengthBytes)
             throw new InvalidDataException($"Template .HEB inválido ({data.Length} bytes).");
 
-        // 1. Pares de polos (Addr12 byte 4)
-        data[OffsetAddr12 + 4] = (byte)Math.Clamp(parameters.PolePairs, 1, 255);
+        // Bloco 1 (Addr06 - offset 12): ThrottleLow/High, TempSensor (preservando BrakeConfig), Direction (bit 7)
+        data[OffsetAddr06 + 4] = (byte)Math.Clamp((int)Math.Round(parameters.ThrottleLowV * 20.0), 0, 255);
+        data[OffsetAddr06 + 5] = (byte)Math.Clamp((int)Math.Round(parameters.ThrottleHighV * 20.0), 0, 255);
+        data[OffsetAddr06 + 10] = (byte)((data[OffsetAddr06 + 10] & 0x8F) | ((parameters.TempSensor & 0x07) << 4));
+        data[OffsetAddr06 + 11] = (byte)((data[OffsetAddr06 + 11] & 0x7F) | ((parameters.Direction & 0x01) << 7));
 
-        // 2. Corrente de linha (Addr18 bytes 2-3)
+        // Bloco 2 (Addr0C - offset 24): PhaseOffset + PID
+        BinaryPrimitives.WriteInt16LittleEndian(
+            data.AsSpan(OffsetAddr0C, 2),
+            (short)Math.Clamp((int)Math.Round(parameters.PhaseOffsetDeg * 10.0), short.MinValue, short.MaxValue));
+        data[OffsetAddr0C + 6] = (byte)Math.Clamp(parameters.StartKi, 0, 255);
+        data[OffsetAddr0C + 7] = (byte)Math.Clamp(parameters.MidKi, 0, 255);
+        data[OffsetAddr0C + 8] = (byte)Math.Clamp(parameters.MaxKi, 0, 255);
+        data[OffsetAddr0C + 9] = (byte)Math.Clamp(parameters.StartKp, 0, 255);
+        data[OffsetAddr0C + 10] = (byte)Math.Clamp(parameters.MidKp, 0, 255);
+        data[OffsetAddr0C + 11] = (byte)Math.Clamp(parameters.MaxKp, 0, 255);
+
+        // Bloco 3 (Addr12 - offset 36): Pares de polos (preservando byte alto unk14b), velocidades e nominais
+        data[OffsetAddr12 + 4] = (byte)Math.Clamp(parameters.PolePairs, 1, 255);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr12 + 6, 2), (ushort)Math.Clamp(parameters.MaxSpeedRpm, 0, ushort.MaxValue));
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr12 + 8, 2), (ushort)Math.Clamp(parameters.RatedPowerW, 0, ushort.MaxValue));
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr12 + 10, 2), (ushort)Math.Clamp((int)Math.Round(parameters.RatedVoltageV * 10.0), 0, ushort.MaxValue));
+
+        // Bloco 4 (Addr18 - offset 48): RatedSpeed, MaxLineCurr e cfg26l (RMW preservando FollowConfig e RXD)
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr18 + 0, 2), (ushort)Math.Clamp(parameters.RatedSpeedRpm, 0, ushort.MaxValue));
         ushort rawLine = (ushort)Math.Clamp((int)Math.Round(parameters.MaxLineCurrA * 4.0), 0, ushort.MaxValue);
         BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr18 + 2, 2), rawLine);
 
-        // 3. Corrente de fase real (Addr2A bytes 6-7 — BUG-04 corrigido)
-        ushort rawPhase = (ushort)Math.Clamp((int)Math.Round(parameters.MaxPhaseCurrA * 4.0), 0, ushort.MaxValue);
-        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr2A + 6, 2), rawPhase);
-
-        // 4. ThrottleResponse (bits 2-3) e WeakA (bits 4-5) preservando FollowConfig (0-1) e RXD (6-7)
         byte oldCfg26l = data[OffsetAddr18 + 4];
         byte preserved = (byte)(oldCfg26l & 0xC3);
         byte tBits = (byte)((parameters.ThrottleResponse & 0x03) << 2);
         byte wBits = (byte)((parameters.WeakA & 0x03) << 4);
         data[OffsetAddr18 + 4] = (byte)(preserved | tBits | wBits);
+
+        // Bloco 5 (Addr1E - offset 60): Subtensão
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr1E + 2, 2), (ushort)Math.Clamp((int)Math.Round(parameters.LowVolProtectV * 10.0), 0, ushort.MaxValue));
+
+        // Bloco 7 (Addr2A - offset 84): Corrente de fase real (BUG-04 corrigido)
+        ushort rawPhase = (ushort)Math.Clamp((int)Math.Round(parameters.MaxPhaseCurrA * 4.0), 0, ushort.MaxValue);
+        BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(OffsetAddr2A + 6, 2), rawPhase);
+
+        // Bloco 8 opcional (Addr30 - offset 96): Regen Stop/Max
+        if (data.Length >= 108)
+        {
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(96, 2), (ushort)Math.Clamp(parameters.StopBackCurrA, 0, ushort.MaxValue));
+            BinaryPrimitives.WriteUInt16LittleEndian(data.AsSpan(98, 2), (ushort)Math.Clamp(parameters.MaxBackCurrA, 0, ushort.MaxValue));
+        }
+
+        // Bloco 12 opcional (Addr82 - offset 144): Proteções térmicas
+        if (data.Length >= 156)
+        {
+            const int off82 = 12 * 12;
+            data[off82 + 4] = (byte)Math.Clamp(parameters.MotorTempProtectC, 0, 255);
+            data[off82 + 6] = (byte)Math.Clamp(parameters.MosTempProtectC, 0, 255);
+        }
+
+        // Blocos 13..16 opcionais (Addr88..9A): Tabelas Ratio e nRatio completas de 20 pontos
+        if (data.Length >= 204)
+        {
+            const int off88 = 13 * 12;
+            const int off8E = 14 * 12;
+            const int off94 = 15 * 12;
+            const int off9A = 16 * 12;
+
+            for (int i = 0; i < 12; i++)
+                if (parameters.RatioTable.TryGetValue(ControllerParameters.RpmLabels[i], out int v))
+                    data[off88 + i] = (byte)Math.Clamp(v, 0, 255);
+            for (int i = 0; i < 8; i++)
+                if (parameters.RatioTable.TryGetValue(ControllerParameters.RpmLabels[12 + i], out int v))
+                    data[off8E + i] = (byte)Math.Clamp(v, 0, 255);
+
+            for (int i = 0; i < 4; i++)
+                if (parameters.NRatioTable.TryGetValue($"n{i}", out int v))
+                    data[off8E + 8 + i] = unchecked((byte)(sbyte)Math.Clamp(v, sbyte.MinValue, sbyte.MaxValue));
+            for (int i = 0; i < 12; i++)
+                if (parameters.NRatioTable.TryGetValue($"n{4 + i}", out int v))
+                    data[off94 + i] = unchecked((byte)(sbyte)Math.Clamp(v, sbyte.MinValue, sbyte.MaxValue));
+            for (int i = 0; i < 4; i++)
+                if (parameters.NRatioTable.TryGetValue($"n{16 + i}", out int v))
+                    data[off9A + i] = unchecked((byte)(sbyte)Math.Clamp(v, sbyte.MinValue, sbyte.MaxValue));
+        }
 
         File.WriteAllBytes(outputPath, data);
     }

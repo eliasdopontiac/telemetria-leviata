@@ -3,12 +3,10 @@ import { NavLink } from 'react-router-dom';
 import {
   FolderSimple, Cpu, WifiHigh, WifiSlash, DownloadSimple,
   ChartLineUp, SquaresFour, SpeakerHigh, SpeakerSlash,
-  FilePdf, FileXls, CaretDown, CloudArrowUp, LockKey, LockKeyOpen, Eye
+  FilePdf, FileXls, CaretDown, CloudArrowUp, LockKey, LockKeyOpen
 } from '@phosphor-icons/react';
 import { useAuth } from '../context/AuthContext';
-import Lottie from './LottieWrapper';
 import LeviataLogo from './LeviataLogo';
-import { radarPulseLottie } from '../assets/lottieAnimations';
 import { getDownloadCsvUrl } from '../services/api';
 import WebSerialWidget from './WebSerialWidget';
 import audioAlerts from '../services/audioAlerts';
@@ -56,31 +54,38 @@ export default function Header({
     }
   };
 
+  const serialConnected = serialStatus?.status === 'connected';
+
   return (
     <header className="app-header">
-      <div className="header-brand" style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-        <LeviataLogo height={38} />
-        <div style={{ borderLeft: '1px solid rgba(255,255,255,0.1)', paddingLeft: 10 }}>
-          <p style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', letterSpacing: 1.5, fontWeight: 700 }}>TELEMETRIA 2026</p>
+      <div className="header-brand">
+        <LeviataLogo height={34} />
+        <div style={{ borderLeft: '1px solid var(--border-glass)', paddingLeft: 10 }}>
+          <p style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--primary)', letterSpacing: '0.12em', fontWeight: 700, lineHeight: 1.2 }}>
+            TELEMETRIA 2026
+          </p>
+          <p style={{ fontSize: 10.5, color: 'var(--text-muted)', fontWeight: 500, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', lineHeight: 1.2 }}>
+            {sessaoAtiva?.nome || 'Estação Base'}
+          </p>
         </div>
       </div>
 
       <div className="header-controls">
         {/* Navegação entre Páginas */}
-        <div style={{ display: 'flex', gap: '4px', backgroundColor: 'var(--bg-dark)', padding: '2px', borderRadius: '8px', border: '1px solid var(--border-glass)', marginRight: '8px' }}>
-          <NavLink to="/" className={({ isActive }) => `btn ${isActive ? 'btn-active' : ''}`} style={{ padding: '6px 12px' }}>
+        <nav aria-label="Navegação principal" className="header-nav">
+          <NavLink to="/" className={({ isActive }) => `btn ${isActive ? 'btn-active' : ''}`} style={{ border: 'none', padding: '5px 11px' }}>
             <SquaresFour size={14} weight="duotone" /> Visão Geral
           </NavLink>
-          <NavLink to="/analytics" className={({ isActive }) => `btn ${isActive ? 'btn-active' : ''}`} style={{ padding: '6px 12px' }}>
+          <NavLink to="/analytics" className={({ isActive }) => `btn ${isActive ? 'btn-active' : ''}`} style={{ border: 'none', padding: '5px 11px' }}>
             <ChartLineUp size={14} weight="duotone" /> Gráficos
           </NavLink>
-        </div>
+        </nav>
 
         {/* Gerenciamento de Sessão (Equipe Técnica) */}
         {isTech && (
-          <button className="btn" onClick={onOpenSessionModal} title="Gerenciar Sessões">
-            <FolderSimple size={14} weight="duotone" className="text-slate-400" />
-            <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis' }}>
+          <button type="button" className="btn" onClick={onOpenSessionModal} title="Gerenciar Sessões">
+            <FolderSimple size={14} weight="duotone" color="var(--primary)" />
+            <span style={{ maxWidth: 150, overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {sessaoAtiva?.nome || 'Nenhuma Sessão'}
             </span>
           </button>
@@ -89,41 +94,58 @@ export default function Header({
         {/* Menu Dropdown de Exportação (PDF / Excel / CSV) */}
         <div className="relative inline-block text-left">
           <button
-            className={`btn transition-all ${isExportOpen ? 'btn-active' : ''}`}
+            type="button"
+            className={`btn ${isExportOpen ? 'btn-active' : ''}`}
             onClick={() => setIsExportOpen(!isExportOpen)}
+            aria-expanded={isExportOpen}
+            aria-haspopup="menu"
             title="Exportar Dados da Sessão"
           >
-            <DownloadSimple size={14} weight="duotone" className="text-slate-400" />
+            <DownloadSimple size={14} weight="duotone" />
             <span>Exportar</span>
-            <CaretDown size={10} className="text-slate-500" />
+            <CaretDown size={10} />
           </button>
 
           {isExportOpen && (
-            <div className="export-dropdown absolute right-0 mt-1.5 w-48 rounded-xl bg-slate-900/95 border border-cyan-500/30 shadow-2xl backdrop-blur-md z-50 py-1.5 font-mono text-xs">
+            <div
+              role="menu"
+              className="export-dropdown absolute right-0 mt-1.5 w-52 rounded-md border z-50 py-1 text-xs"
+              style={{
+                background: 'var(--bg-surface)',
+                borderColor: 'var(--border-strong)',
+                boxShadow: '0 16px 40px rgba(2, 6, 18, 0.85)',
+                fontFamily: 'var(--font-sans)',
+              }}
+            >
               <button
+                type="button"
+                role="menuitem"
                 onClick={handleExportPDF}
                 disabled={isExporting}
-                className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-300 transition-colors"
+                className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-[#0b1a36] hover:text-white transition-colors disabled:opacity-50"
               >
-                <FilePdf size={16} weight="duotone" className="text-red-400" />
+                <FilePdf size={16} weight="duotone" color="#ef4444" />
                 <span>Relatório PDF</span>
               </button>
               <button
+                type="button"
+                role="menuitem"
                 onClick={handleExportExcel}
                 disabled={isExporting}
-                className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-300 transition-colors"
+                className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-[#0b1a36] hover:text-white transition-colors disabled:opacity-50"
               >
-                <FileXls size={16} weight="duotone" className="text-emerald-400" />
+                <FileXls size={16} weight="duotone" color="#22c55e" />
                 <span>Planilha Excel (.xlsx)</span>
               </button>
               {sessaoAtiva && (
                 <a
+                  role="menuitem"
                   href={getDownloadCsvUrl(sessaoAtiva.id)}
                   download
                   onClick={() => setIsExportOpen(false)}
-                  className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-cyan-500/15 hover:text-cyan-300 transition-colors block"
+                  className="w-full text-left px-3 py-2 flex items-center gap-2 text-slate-200 hover:bg-[#0b1a36] hover:text-white transition-colors"
                 >
-                  <DownloadSimple size={16} weight="duotone" className="text-amber-400" />
+                  <DownloadSimple size={16} weight="duotone" color="#f59e0b" />
                   <span>Arquivo CSV Bruto</span>
                 </a>
               )}
@@ -135,32 +157,35 @@ export default function Header({
         {isTech ? (
           <>
             <button
+              type="button"
               className="btn"
               onClick={onOpenSerialModal}
               title="Porta Serial USB via Backend"
-              style={serialStatus?.status === 'connected' ? { borderColor: 'rgba(0,230,118,0.4)' } : {}}
+              style={serialConnected ? { borderColor: 'rgba(34,197,94,0.45)', background: 'rgba(34,197,94,0.08)' } : undefined}
             >
-              <Cpu size={14} weight="duotone" className={serialStatus?.status === 'connected' ? "text-emerald-400" : "text-slate-400"} />
-              <span>{serialStatus?.status === 'connected' ? `LoRa (${serialStatus.port})` : 'Serial Server'}</span>
-              <span className={`led ${serialStatus?.status === 'connected' ? 'led-green' : 'led-red'}`} />
+              <Cpu size={14} weight="duotone" color={serialConnected ? '#4ade80' : 'var(--text-muted)'} />
+              <span>{serialConnected ? `LoRa (${serialStatus.port})` : 'Serial Server'}</span>
+              <span className={`led ${serialConnected ? 'led-green' : 'led-red'}`} aria-hidden="true" />
             </button>
 
             <button
+              type="button"
               className="btn"
               onClick={onOpenOnlineSyncModal}
               title="Configurar Sincronização com Servidor Online (Computador A)"
             >
-              <CloudArrowUp size={14} weight="duotone" className="text-cyan-400" />
+              <CloudArrowUp size={14} weight="duotone" color="var(--primary)" />
               <span>Online Sync</span>
             </button>
 
             <WebSerialWidget onDataReceived={onWebSerialData} />
 
             <button
+              type="button"
               className="btn"
               onClick={logout}
               title="Bloquear painel (Voltar para Modo Espectador)"
-              style={{ borderColor: 'rgba(255,255,255,0.15)', color: '#00e5ff' }}
+              style={{ borderColor: 'rgba(63,176,254,0.35)', color: 'var(--primary)' }}
             >
               <LockKeyOpen size={14} weight="bold" />
               <span>Técnico</span>
@@ -168,52 +193,58 @@ export default function Header({
           </>
         ) : (
           <button
+            type="button"
             className="btn"
             onClick={() => setIsLoginModalOpen(true)}
             title="Acesso da Equipe Técnica (Liberar Controles)"
-            style={{ border: '1px dashed rgba(0,229,255,0.4)', color: 'var(--text-dim)' }}
+            style={{ borderColor: 'rgba(63,176,254,0.35)', color: 'var(--text-secondary)' }}
           >
-            <LockKey size={14} weight="duotone" color="#00e5ff" />
+            <LockKey size={14} weight="duotone" color="var(--primary)" />
             <span>Entrar como Equipe</span>
           </button>
         )}
 
         {/* Botão de Som / Alertas Sonoros */}
         <button
-          className={`btn transition-colors ${isMuted ? 'text-slate-500 border-slate-700/50' : 'text-cyan-300 border-cyan-500/30 bg-cyan-500/10'}`}
+          type="button"
+          className="btn"
           onClick={toggleSound}
+          aria-pressed={!isMuted}
           title={isMuted ? 'Sons desativados (clique para ativar)' : 'Sons de alerta ativos (clique para silenciar)'}
+          style={isMuted
+            ? { color: 'var(--text-dim)' }
+            : { borderColor: 'rgba(63,176,254,0.4)', background: 'rgba(63,176,254,0.1)', color: 'var(--primary)' }
+          }
         >
           {isMuted ? <SpeakerSlash size={14} weight="bold" /> : <SpeakerHigh size={14} weight="bold" />}
           <span>{isMuted ? 'Mudo' : 'Som On'}</span>
         </button>
       </div>
 
-      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="header-meta">
         {lastUpdated && (
-          <span style={{ fontSize: 10, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)', borderRight: '1px solid rgba(255,255,255,0.08)', paddingRight: 10 }}>
+          <span className="header-timestamp" title="Horário da última atualização recebida">
             {lastUpdated}
           </span>
         )}
-        <div className="header-status">
-          {isConnected
-            ? (
-              <>
-                <WifiHigh size={14} weight="duotone" color="#00e676" />
-                <span style={{ color: '#00e676', fontWeight: 700 }}>ONLINE</span>
-                <div style={{ width: 16, height: 16, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
-                  <Lottie animationData={radarPulseLottie} loop={true} style={{ width: 22, height: 22 }} />
-                </div>
-              </>
-            )
-            : (
-              <>
-                <WifiSlash size={14} weight="duotone" color="#ff1744" />
-                <span style={{ color: '#ff1744', fontWeight: 700 }}>OFFLINE</span>
-                <span className="led led-red" />
-              </>
-            )
-          }
+        <div
+          className={`header-status ${isConnected ? 'header-status-online' : 'header-status-offline'}`}
+          role="status"
+          aria-live="polite"
+        >
+          {isConnected ? (
+            <>
+              <WifiHigh size={14} weight="bold" aria-hidden="true" />
+              <span>ONLINE</span>
+              <span className="led led-green" aria-hidden="true" />
+            </>
+          ) : (
+            <>
+              <WifiSlash size={14} weight="bold" aria-hidden="true" />
+              <span>OFFLINE</span>
+              <span className="led led-red" aria-hidden="true" />
+            </>
+          )}
         </div>
       </div>
     </header>

@@ -1,20 +1,24 @@
 using System.Globalization;
 using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
 using FardriverPro.Core.Models;
+using FardriverPro.Core.Storage;
 
 namespace FardriverPro.Ui.ViewModels;
 
 public sealed partial class DashboardViewModel : ObservableObject
 {
-    public const int SlidingWindowCapacity = 100; // 10 s @ 10 Hz
-
     private TelemetrySnapshot? _previous;
     private readonly List<TelemetrySnapshot> _sessionSamples = new(4096);
-    private readonly Queue<double> _xWindow = new(SlidingWindowCapacity + 1);
-    private readonly Queue<double> _voltWindow = new(SlidingWindowCapacity + 1);
-    private readonly Queue<double> _currWindow = new(SlidingWindowCapacity + 1);
-    private readonly Queue<double> _rpmWindow = new(SlidingWindowCapacity + 1);
+    private readonly List<double> _xHistory = new(4096);
+    private readonly List<double> _voltHistory = new(4096);
+    private readonly List<double> _currHistory = new(4096);
+    private readonly List<double> _rpmHistory = new(4096);
     private long _sampleTick;
+
+    // Replay offline state
+    private IReadOnlyList<TelemetrySnapshot>? _replaySamples;
+    private bool _suppressReplaySeek;
 
     [ObservableProperty] private string _rpmDisplay = "—";
     [ObservableProperty] private string _rpmDelta = string.Empty;
@@ -25,6 +29,7 @@ public sealed partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private string _voltageDelta = string.Empty;
     [ObservableProperty] private int _voltageDeltaSign;
     [ObservableProperty] private double _voltageFraction;
+    [ObservableProperty] private bool _voltageAlert;
 
     [ObservableProperty] private string _currentDisplay = "—";
     [ObservableProperty] private string _currentDelta = string.Empty;
@@ -74,14 +79,60 @@ public sealed partial class DashboardViewModel : ObservableObject
     [ObservableProperty] private bool _isErrorActive;
     [ObservableProperty] private bool _isHealthyOnline;
 
+    // Janela dos gráficos (10 s, 30 s, 60 s) e readout do cursor
+    [ObservableProperty] private int _windowSeconds = 10;
+    [ObservableProperty] private string _hoverReadoutText = "Passe o cursor sobre um gráfico para inspecionar";
+
+    // Controles de Replay Offline (.CSV / .BIN)
+    [ObservableProperty] private bool _isReplayMode;
+    [ObservableProperty] private bool _isReplayPlaying;
+    [ObservableProperty] private string _replaySourceName = string.Empty;
+    [ObservableProperty] private int _replayIndex;
+    [ObservableProperty] private int _replayMaxIndex;
+    [ObservableProperty] private string _replayTimeText = "00:00 / 00:00";
+    [ObservableProperty] private int _replaySpeed = 1;
+    [ObservableProperty] private string _replayPlayButtonText = "Pausar";
+
+    public bool IsWindow10Selected
+    {
+        get => WindowSeconds == 10;
+        set { if (value) SetWindowSeconds(10); }
+    }
+
+    public bool IsWindow30Selected
+    {
+        get => WindowSeconds == 30;
+        set { if (value) SetWindowSeconds(30); }
+    }
+
+    public bool IsWindow60Selected
+    {
+        get => WindowSeconds == 60;
+        set { if (value) SetWindowSeconds(60); }
+    }
+
+    public string ChartSectionTitle => $"Análise de Desempenho em Tempo Real · janela de {WindowSeconds} s";
+
     public TelemetrySnapshot LatestSnapshot { get; private set; } = TelemetrySnapshot.Empty;
 
-    public event Action<double[], double[], double[], double[]>? PlotDataUpdated;
+    public event Action<double[], double[], double[], double[], double>? PlotDataUpdated;
+    public event Action? ExitReplayRequested;
 
     public IReadOnlyList<TelemetrySnapshot> GetSamplesSnapshot()
     {
         lock (_sessionSamples)
             return _sessionSamples.ToArray();
+    }
+
+    private void SetWindowSeconds(int seconds)
+    {
+        if (WindowSeconds == seconds) return;
+        WindowSeconds = seconds;
+        OnPropertyChanged(nameof(IsWindow10Selected));
+        OnPropertyChanged(nameof(IsWindow30Selected));
+        OnPropertyChanged(nameof(IsWindow60Selected));
+        OnPropertyChanged(nameof(ChartSectionTitle));
+        PublishCurrentWindow();
     }
 
     public void UpdateTelemetry(TelemetrySnapshot snapshot, ConnectionState state)
@@ -90,6 +141,142 @@ public sealed partial class DashboardViewModel : ObservableObject
         lock (_sessionSamples)
             _sessionSamples.Add(snapshot);
 
+        ApplySnapshotToCards(snapshot, state);
+
+        _sampleTick++;
+        double x = _sampleTick * 0.1;
+        _xHistory.Add(x);
+        _voltHistory.Add(snapshot.VoltageV);
+        _currHistory.Add(snapshot.CurrentA);
+        _rpmHistory.Add(snapshot.Rpm);
+
+        PublishCurrentWindow();
+    }
+
+    public void LoadReplaySession(ReplaySession session)
+    {
+        ResetSession();
+        _replaySamples = session.Samples;
+        lock (_sessionSamples)
+            _sessionSamples.AddRange(session.Samples);
+
+        IsReplayMode = true;
+        IsReplayPlaying = true;
+        ReplayPlayButtonText = "Pausar";
+        ReplaySourceName = session.SourceName;
+        ReplaySpeed = 1;
+        ReplayMaxIndex = Math.Max(0, session.Samples.Count - 1);
+
+        SeekReplayTo(0);
+    }
+
+    public void ExitReplay()
+    {
+        _replaySamples = null;
+        IsReplayMode = false;
+        IsReplayPlaying = false;
+        ReplaySourceName = string.Empty;
+        ReplayMaxIndex = 0;
+        _suppressReplaySeek = true;
+        ReplayIndex = 0;
+        _suppressReplaySeek = false;
+        ReplayTimeText = "00:00 / 00:00";
+    }
+
+    public void AdvanceReplayStep()
+    {
+        if (!IsReplayMode || !IsReplayPlaying || _replaySamples is null || _replaySamples.Count == 0)
+            return;
+
+        int next = ReplayIndex + Math.Max(1, ReplaySpeed);
+        if (next >= _replaySamples.Count)
+        {
+            next = _replaySamples.Count - 1;
+            IsReplayPlaying = false;
+            ReplayPlayButtonText = "Reproduzir";
+        }
+        SeekReplayTo(next);
+    }
+
+    partial void OnReplayIndexChanged(int value)
+    {
+        if (!_suppressReplaySeek && IsReplayMode)
+            SeekReplayTo(value);
+    }
+
+    [RelayCommand]
+    public void ToggleReplayPlayPause()
+    {
+        if (!IsReplayMode || _replaySamples is null || _replaySamples.Count == 0) return;
+        if (!IsReplayPlaying && ReplayIndex >= ReplayMaxIndex)
+            SeekReplayTo(0);
+
+        IsReplayPlaying = !IsReplayPlaying;
+        ReplayPlayButtonText = IsReplayPlaying ? "Pausar" : "Reproduzir";
+    }
+
+    [RelayCommand]
+    public void CycleReplaySpeed()
+    {
+        ReplaySpeed = ReplaySpeed switch
+        {
+            1 => 2,
+            2 => 5,
+            5 => 10,
+            _ => 1
+        };
+    }
+
+    [RelayCommand]
+    public void RequestExitReplay()
+    {
+        ExitReplayRequested?.Invoke();
+    }
+
+    public void SeekReplayTo(int index)
+    {
+        if (_replaySamples is null || _replaySamples.Count == 0) return;
+        index = Math.Clamp(index, 0, _replaySamples.Count - 1);
+
+        _suppressReplaySeek = true;
+        ReplayIndex = index;
+        _suppressReplaySeek = false;
+
+        var firstTs = _replaySamples[0].TimestampUtc;
+        var lastTs = _replaySamples[^1].TimestampUtc;
+        var current = _replaySamples[index];
+        _previous = index > 0 ? _replaySamples[index - 1] : null;
+        LatestSnapshot = current;
+
+        ApplySnapshotToCards(current, ConnectionState.ConnectedLive);
+
+        TimeSpan elapsed = current.TimestampUtc >= firstTs ? current.TimestampUtc - firstTs : TimeSpan.FromSeconds(index * 0.1);
+        TimeSpan total = lastTs >= firstTs ? lastTs - firstTs : TimeSpan.FromSeconds((_replaySamples.Count - 1) * 0.1);
+        ReplayTimeText = $"{FormatShort(elapsed)} / {FormatShort(total)} · #{index + 1}/{_replaySamples.Count}";
+
+        // Reconstrói janela deslizante até o índice atual do replay
+        int pointsToShow = Math.Min(index + 1, WindowSeconds * 10);
+        int start = Math.Max(0, index + 1 - pointsToShow);
+        var xs = new double[pointsToShow];
+        var vs = new double[pointsToShow];
+        var cs = new double[pointsToShow];
+        var rs = new double[pointsToShow];
+
+        for (int i = 0; i < pointsToShow; i++)
+        {
+            var s = _replaySamples[start + i];
+            double tSec = s.TimestampUtc >= firstTs ? (s.TimestampUtc - firstTs).TotalSeconds : (start + i) * 0.1;
+            xs[i] = tSec;
+            vs[i] = s.VoltageV;
+            cs[i] = s.CurrentA;
+            rs[i] = s.Rpm;
+        }
+
+        PlotDataUpdated?.Invoke(xs, vs, cs, rs, WindowSeconds);
+    }
+
+    private void ApplySnapshotToCards(TelemetrySnapshot snapshot, ConnectionState state)
+    {
         var prev = _previous;
         RpmDisplay = snapshot.Rpm.ToString(CultureInfo.InvariantCulture);
         RpmFraction = Math.Clamp(snapshot.Rpm / 6000.0, 0.0, 1.0);
@@ -99,6 +286,7 @@ public sealed partial class DashboardViewModel : ObservableObject
 
         VoltageDisplay = snapshot.VoltageV.ToString("F1", CultureInfo.InvariantCulture);
         VoltageFraction = Math.Clamp((snapshot.VoltageV - 36.0) / 28.0, 0.0, 1.0);
+        VoltageAlert = snapshot.VoltageV is > 1.0 and < 44.0;
         SetDelta(prev is null ? 0 : snapshot.VoltageV - prev.VoltageV, "V", false, out var vTxt, out var vSign);
         VoltageDelta = vTxt;
         VoltageDeltaSign = vSign;
@@ -149,14 +337,41 @@ public sealed partial class DashboardViewModel : ObservableObject
 
         IsErrorActive = snapshot.ErrorCode != 0;
         IsHealthyOnline = snapshot.ErrorCode == 0 && state == ConnectionState.ConnectedLive;
-        ErrorStatusText = snapshot.ErrorCode != 0 ? snapshot.ErrorDescription : "sistema ok";
+        ErrorStatusText = snapshot.ErrorCode != 0 ? snapshot.ErrorDescription : (IsReplayMode ? "replay offline" : "sistema ok");
 
         IsStale = state == ConnectionState.Stale;
         _previous = snapshot;
+    }
 
-        _sampleTick++;
-        EnqueueSlidingPoint(_sampleTick * 0.1, snapshot.VoltageV, snapshot.CurrentA, snapshot.Rpm);
-        PlotDataUpdated?.Invoke(_xWindow.ToArray(), _voltWindow.ToArray(), _currWindow.ToArray(), _rpmWindow.ToArray());
+    private void PublishCurrentWindow()
+    {
+        if (IsReplayMode)
+        {
+            SeekReplayTo(ReplayIndex);
+            return;
+        }
+
+        int maxPoints = WindowSeconds * 10;
+        int count = _xHistory.Count;
+        if (count == 0)
+        {
+            PlotDataUpdated?.Invoke([], [], [], [], WindowSeconds);
+            return;
+        }
+
+        int start = Math.Max(0, count - maxPoints);
+        int len = count - start;
+        var xs = new double[len];
+        var vs = new double[len];
+        var cs = new double[len];
+        var rs = new double[len];
+
+        _xHistory.CopyTo(start, xs, 0, len);
+        _voltHistory.CopyTo(start, vs, 0, len);
+        _currHistory.CopyTo(start, cs, 0, len);
+        _rpmHistory.CopyTo(start, rs, 0, len);
+
+        PlotDataUpdated?.Invoke(xs, vs, cs, rs, WindowSeconds);
     }
 
     public void UpdateConnectionState(ConnectionState state, DateTimeOffset? lastPacketUtc)
@@ -195,10 +410,10 @@ public sealed partial class DashboardViewModel : ObservableObject
             _sessionSamples.Clear();
         _previous = null;
         _sampleTick = 0;
-        _xWindow.Clear();
-        _voltWindow.Clear();
-        _currWindow.Clear();
-        _rpmWindow.Clear();
+        _xHistory.Clear();
+        _voltHistory.Clear();
+        _currHistory.Clear();
+        _rpmHistory.Clear();
 
         RpmDisplay = VoltageDisplay = CurrentDisplay = PowerDisplay = SocDisplay =
             TorqueDisplay = MotorTempDisplay = MosfetTempDisplay = ThrottleDisplay = PhaseOffsetDisplay = "—";
@@ -206,32 +421,23 @@ public sealed partial class DashboardViewModel : ObservableObject
             TorqueFraction = MotorTempFraction = MosfetTempFraction = ThrottleFraction = PhaseOffsetFraction = 0.0;
         RpmDelta = VoltageDelta = CurrentDelta = PowerDelta = TorqueDelta = string.Empty;
         RpmDeltaSign = VoltageDeltaSign = CurrentDeltaSign = PowerDeltaSign = TorqueDeltaSign = 0;
-        MotorTempAlert = MosfetTempAlert = false;
+        MotorTempAlert = MosfetTempAlert = VoltageAlert = false;
         HallA = HallB = HallC = Forward = Reverse = Brake = Motion = false;
         IsStale = false;
         StaleBannerMessage = string.Empty;
         IsErrorActive = false;
         IsHealthyOnline = false;
         ErrorStatusText = "aguardando conexão";
+        HoverReadoutText = "Passe o cursor sobre um gráfico para inspecionar";
         LatestSnapshot = TelemetrySnapshot.Empty;
 
-        PlotDataUpdated?.Invoke([], [], [], []);
+        PlotDataUpdated?.Invoke([], [], [], [], WindowSeconds);
     }
 
-    private void EnqueueSlidingPoint(double x, double volt, double curr, double rpm)
-    {
-        if (_xWindow.Count >= SlidingWindowCapacity)
-        {
-            _xWindow.Dequeue();
-            _voltWindow.Dequeue();
-            _currWindow.Dequeue();
-            _rpmWindow.Dequeue();
-        }
-        _xWindow.Enqueue(x);
-        _voltWindow.Enqueue(volt);
-        _currWindow.Enqueue(curr);
-        _rpmWindow.Enqueue(rpm);
-    }
+    private static string FormatShort(TimeSpan t) =>
+        t.TotalHours >= 1
+            ? t.ToString(@"hh\:mm\:ss", CultureInfo.InvariantCulture)
+            : t.ToString(@"mm\:ss", CultureInfo.InvariantCulture);
 
     private static void SetDelta(double delta, string unit, bool intFormat, out string text, out int sign)
     {

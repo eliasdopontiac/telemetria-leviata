@@ -1,9 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { CloudArrowUp, CheckCircle, WarningCircle, ArrowClockwise, X } from '@phosphor-icons/react';
+import { CloudArrowUp, CheckCircle, WarningCircle } from '@phosphor-icons/react';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from './ui/dialog';
 
 export default function OnlineSyncModal({ isOpen, onClose }) {
   const [url, setUrl] = useState('');
-  const [status, setStatus] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [msg, setMsg] = useState('');
 
@@ -39,85 +39,61 @@ export default function OnlineSyncModal({ isOpen, onClose }) {
       } else {
         setMsg('Erro ao salvar configuração.');
       }
-    } catch (err) {
+    } catch (_) {
       setMsg('Falha de conexão com backend local.');
     } finally {
       setSalvando(false);
     }
   };
 
-  if (!isOpen) return null;
-
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal-content" onClick={e => e.stopPropagation()} style={{ maxWidth: 460 }}>
-        <div className="modal-header">
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+    <Dialog open={isOpen} onOpenChange={(open) => { if (!open) onClose(); }}>
+      <DialogContent className="max-w-[460px]">
+        <DialogHeader>
+          <DialogTitle>
             <CloudArrowUp size={20} color="#00e5ff" weight="duotone" />
-            <span style={{ fontWeight: 700, fontSize: 14 }}>Sincronização Online (Uplink)</span>
-          </div>
-          <button className="btn-icon" onClick={onClose}><X size={16} /></button>
-        </div>
+            <span>Sincronização Online (Uplink)</span>
+          </DialogTitle>
+          <DialogDescription>
+            Cole aqui a URL pública gerada no <strong>Computador A</strong> (ex: link do Cloudflare). Os pacotes serão enviados em tempo real e a fila pendente será sincronizada.
+          </DialogDescription>
+        </DialogHeader>
 
-        <form onSubmit={handleSalvar} style={{ padding: '16px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
-          <p style={{ fontSize: 12, color: 'var(--text-dim)', lineHeight: 1.4 }}>
-            Cole aqui a URL pública gerada no <strong>Computador A</strong> (ex: link do Cloudflare recebido por e-mail). 
-            Os pacotes serão enviados em tempo real e qualquer fila pendente será sincronizada.
-          </p>
-
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-            <label style={{ fontSize: 11, fontFamily: 'var(--font-mono)', color: 'var(--text-dim)' }}>
-              URL DO SERVIDOR ONLINE:
-            </label>
+        <form onSubmit={handleSalvar} className="mt-3 flex flex-col gap-3.5">
+          <div className="flex flex-col gap-1.5">
+            <label className="font-mono text-[11px] text-slate-400">URL DO SERVIDOR ONLINE:</label>
             <input
               type="text"
               placeholder="https://exemplo.trycloudflare.com"
               value={url}
-              onChange={e => setUrl(e.target.value)}
-              className="input-text"
-              style={{
-                width: '100%',
-                padding: '8px 12px',
-                borderRadius: 8,
-                background: 'rgba(0,0,0,0.3)',
-                border: '1px solid rgba(255,255,255,0.15)',
-                color: '#fff',
-                fontFamily: 'var(--font-mono)',
-                fontSize: 12
-              }}
+              onChange={(e) => setUrl(e.target.value)}
+              className="w-full rounded-lg border border-white/15 bg-black/30 px-3 py-2 font-mono text-xs text-white"
             />
           </div>
 
           {msg && (
-            <div style={{
-              fontSize: 11,
-              fontFamily: 'var(--font-mono)',
-              padding: '8px 10px',
-              borderRadius: 6,
-              background: msg.includes('sucesso') ? 'rgba(0,230,118,0.15)' : 'rgba(255,23,68,0.15)',
-              color: msg.includes('sucesso') ? '#00e676' : '#ff5252',
-              display: 'flex',
-              alignItems: 'center',
-              gap: 6
-            }}>
+            <div
+              className={`flex items-center gap-1.5 rounded-md p-2 font-mono text-[11px] ${
+                msg.includes('sucesso') ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'
+              }`}
+            >
               {msg.includes('sucesso') ? <CheckCircle size={14} /> : <WarningCircle size={14} />}
               <span>{msg}</span>
             </div>
           )}
 
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginTop: 10 }}>
-            <button type="button" className="btn" onClick={onClose}>Fechar</button>
+          <div className="flex justify-end gap-2 pt-2">
+            <button type="button" className="btn active:scale-[0.97]" onClick={onClose}>Fechar</button>
             <button
               type="submit"
-              className="btn btn-primary"
               disabled={salvando}
-              style={{ background: 'var(--accent-cyan)', color: '#000', fontWeight: 700 }}
+              className="btn btn-primary bg-[#00e5ff] font-bold text-black active:scale-[0.97]"
             >
               {salvando ? 'Salvando...' : 'Aplicar URL'}
             </button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

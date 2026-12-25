@@ -6,6 +6,8 @@ const path = require('path');
 
 const dbModule = require('./database');
 const serialManager = require('./serialManager');
+const fs = require('fs');
+const mqtt = require('mqtt');
 
 const app = express();
 const server = http.createServer(app);
@@ -24,6 +26,23 @@ app.use(express.json());
 
 // Estado em memória da sessão ativa
 let sessaoAtiva = null;
+let ultimoPacoteTs = 0;
+let ultimoPacoteChave = '';
+
+function ehPacoteDuplicado(payload) {
+  const agora = Date.now();
+  const s = payload?.sinal || {};
+  const n = payload?.nav || {};
+  const seq = s.lora_pacotes ?? payload?.pkt_seq ?? '';
+  const gpsHora = n.gps_hora ?? payload?.gps_hora ?? '';
+  const chave = `${seq}-${gpsHora}`;
+  if (chave !== '-' && chave === ultimoPacoteChave && (agora - ultimoPacoteTs) < 900) {
+    return true;
+  }
+  ultimoPacoteChave = chave;
+  ultimoPacoteTs = agora;
+  return false;
+}
 
 // Inicializa a sessão ativa a partir do banco
 (async () => {
@@ -43,6 +62,7 @@ async function processarEDistribuir(payload, fonte = 'serial', opts = {}) {
   if (!sessaoAtiva) return null;
 
   try {
+    if (ehPacoteDuplicado(payload)) return null;
     const registroSalvo = await dbModule.salvarTelemetria(sessaoAtiva.id, payload, fonte, opts);
     if (registroSalvo && !registroSalvo.duplicado) {
       io.emit('telemetria_data', registroSalvo);
@@ -395,14 +415,30 @@ app.post('/api/config-online', (req, res) => {
   }
 });
 
-// Servir a aplicação Frontend React estática (build de produção)
 const frontendDistPath = path.join(__dirname, '../frontend-react/dist');
-const fs = require('fs');
 
+// Servir tiles offline com suporte a Byte-Range no pacote de pista e no checkout.
+const tilesPaths = [
+  path.join(__dirname, 'tiles'),
+  path.join(frontendDistPath, 'tiles'),
+  path.join(__dirname, '../frontend-react/public/tiles')
+].filter((candidate) => fs.existsSync(candidate));
+for (const tilesPath of tilesPaths) {
+  app.use('/tiles', express.static(tilesPath, {
+    acceptRanges: true,
+    setHeaders: (res) => {
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
+    }
+  }));
+  console.log(`[Static Tiles] Tiles offline servidos a partir de: ${tilesPath}`);
+}
+
+// Servir a aplicação Frontend React estática (build de produção)
 if (fs.existsSync(frontendDistPath)) {
   app.use(express.static(frontendDistPath));
   app.use((req, res, next) => {
-    if (req.method === 'GET' && !req.path.startsWith('/api')) {
+    if (req.method === 'GET' && !req.path.startsWith('/api') && !req.path.startsWith('/tiles')) {
       return res.sendFile(path.join(frontendDistPath, 'index.html'));
     }
     next();
@@ -442,6 +478,33 @@ server.listen(PORT, '0.0.0.0', () => {
     } catch (err) {
       console.error(' [Uplink] Erro ao iniciar gerenciador:', err.message);
     }
+  }
+
+  // Assinante MQTT (Canal LTE / SIM7000G via broker.hivemq.com) - resiliente a modo offline
+  const mqttBrokerUrl = process.env.MQTT_BROKER || 'mqtt://broker.hivemq.com:1883';
+  const mqttTopic = process.env.MQTT_TOPIC || 'leviata/telemetria/race';
+  try {
+    const mqttClient = mqtt.connect(mqttBrokerUrl, {
+      reconnectPeriod: 10000,
+      connectTimeout: 5000
+    });
+    mqttClient.on('connect', () => {
+      console.log(`[MQTT] Conectado a ${mqttBrokerUrl} | Tópico: ${mqttTopic}`);
+      mqttClient.subscribe(mqttTopic);
+    });
+    mqttClient.on('message', (_topic, message) => {
+      try {
+        const parsed = JSON.parse(message.toString());
+        processarEDistribuir(parsed, 'mqtt');
+      } catch (err) {
+        console.warn('[MQTT] Payload inválido ignorado:', err.message);
+      }
+    });
+    mqttClient.on('error', (err) => {
+      console.warn(`[MQTT] Sem conexão com broker (${err.message}). Operando via Serial/Offline.`);
+    });
+  } catch (err) {
+    console.warn('[MQTT] Falha ao inicializar cliente:', err.message);
   }
 
   // Abrir o navegador automaticamente no Windows
