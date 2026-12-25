@@ -1,0 +1,17 @@
+.vercel
+.env*
+node_modules
+dist
+*.pdf
+*.fbx
+*.b64
+*.mp4
+*WhatsApp*
+logo.png
+public/images/team-hero.png
+public/images/integrante-recorte-v3.png
+public/poraque-na-agua.jpg
+public/images/poraque-boat.png
+public/equipe-leviata-wordmark.svg
+public/poraque-wordmark.png
+public/images/projeto-dashboard-telemetria.gif

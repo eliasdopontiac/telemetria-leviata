@@ -1,0 +1,184 @@
+@import "tailwindcss";
+
+:root {
+  --bg: #040b1a;
+  --bg-elevated: #071226;
+  --bg-footer: #020712;
+  --line: rgba(148, 197, 255, 0.11);
+  --line-strong: rgba(148, 197, 255, 0.24);
+  --ink: #f8fafc;
+  --ink-muted: #93a4c3;
+  --ink-faint: #5e7396;
+  --royal: #024ed7;
+  --sky: #3fb0fe;
+  --orange: #ff6705;
+  --ease-editorial: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+html {
+  background-color: var(--bg);
+  color: var(--ink);
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+body {
+  background-color: var(--bg);
+  color: var(--ink);
+  overflow-x: clip;
+}
+
+.font-serif-editorial {
+  font-family: 'Instrument Serif', Georgia, serif;
+  font-style: italic;
+  font-weight: 400;
+  letter-spacing: -0.015em;
+}
+
+.font-mono-tech {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Marquee contínuo seco (sem brilho) */
+@keyframes tickerMove {
+  from {
+    transform: translateX(0);
+  }
+  to {
+    transform: translateX(-50%);
+  }
+}
+
+.ticker-track {
+  display: flex;
+  width: max-content;
+  animation: tickerMove 38s linear infinite;
+  will-change: transform;
+}
+
+.ticker-track:hover {
+  animation-play-state: paused;
+}
+
+/* Notched panel côncavo seco (Softfocus style, sem glow) */
+.notched-panel {
+  position: relative;
+  border: 1px solid var(--line);
+  background: var(--bg-elevated);
+  clip-path: polygon(
+    0 0,
+    calc(100% - 34px) 0,
+    calc(100% - 34px) 34px,
+    100% 34px,
+    100% 100%,
+    0 100%
+  );
+}
+
+@media (min-width: 768px) {
+  .notched-panel {
+    clip-path: polygon(
+      0 0,
+      calc(100% - 56px) 0,
+      calc(100% - 56px) 56px,
+      100% 56px,
+      100% 100%,
+      0 100%
+    );
+  }
+}
+
+/* Foco ótico (Softfocus) — apenas em dispositivos com hover real */
+.optical-item {
+  transition: opacity 320ms var(--ease-editorial), filter 320ms var(--ease-editorial), border-color 280ms var(--ease-editorial), background-color 280ms var(--ease-editorial);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .optical-group:hover .optical-item:not(:hover):not([data-active="true"]) {
+    opacity: 0.56;
+    filter: blur(0.9px);
+  }
+}
+
+/* Seta deslizante sutil em links */
+.link-arrow {
+  transition: transform 240ms var(--ease-editorial);
+}
+
+.group:hover .link-arrow {
+  transform: translate(3px, -1px);
+}
+
+/* Hatching arquitetônico sutil */
+.rail-hatch {
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent,
+    transparent 9px,
+    rgba(255, 255, 255, 0.03) 9px,
+    rgba(255, 255, 255, 0.03) 10px
+  );
+}
+
+.hero-orange-shape {
+  border-radius: 22% 4% 0 0 / 28% 8% 0 0;
+  transform-origin: bottom right;
+  animation: hero-shape-loop 8.5s ease-in-out 850ms infinite;
+}
+
+@keyframes hero-shape-loop {
+  0%, 100% {
+    border-radius: 22% 4% 0 0 / 28% 8% 0 0;
+    transform: none;
+  }
+
+  50% {
+    border-radius: 52% 36% 0 0 / 55% 34% 0 0;
+    transform: translateX(-3%) scaleY(1.08);
+  }
+}
+
+.poraque-pointer-boat {
+  display: none;
+}
+
+@media (min-width: 1024px) and (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .poraque-pointer-boat {
+    position: absolute;
+    display: grid;
+    grid-template-rows: 7px 1fr 7px;
+    width: 96px;
+    height: 36px;
+    top: -18px;
+    left: -48px;
+  }
+
+  .poraque-pointer-boat__hull {
+    background: linear-gradient(90deg, #ff6705 12%, #789dc8 12%, #b7d9f7 80%);
+    clip-path: polygon(0 12%, 81% 0, 100% 50%, 81% 100%, 0 88%);
+  }
+
+  .poraque-pointer-boat__deck {
+    margin-inline: 12px 20px;
+    border-inline: 2px solid #789dc8;
+    background:
+      linear-gradient(90deg, #040b1a 18%, #b7d9f7 18% 21%, transparent 21%),
+      repeating-linear-gradient(90deg, transparent 0 8px, #789dc8 8px 9px),
+      repeating-linear-gradient(0deg, #214f91 0 6px, #789dc8 6px 7px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hero-orange-shape {
+    animation: none;
+  }
+
+  .ticker-track {
+    animation: none !important;
+  }
+  .optical-group:hover .optical-item:not(:hover) {
+    filter: none !important;
+  }
+}
