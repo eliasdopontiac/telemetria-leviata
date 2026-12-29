@@ -2,3 +2,8 @@ node_modules
 dist
 .DS_Store
 *.local
+
+.vercel
+.env*
+eliasdopontiac-eletrica-leviata-*.json
+web-agent-testers/

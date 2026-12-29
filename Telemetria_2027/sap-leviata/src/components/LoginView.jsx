@@ -1,27 +1,53 @@
 import React, { useState } from 'react';
-import { AlertCircle, ArrowRight, Lock, Mail } from 'lucide-react';
+import { AlertCircle, ArrowRight, KeyRound, Lock, Mail } from 'lucide-react';
 import leviataLogo from '../assets/logo-leviata-white.png';
-import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS } from './Ui';
+import { Button, Card, INPUT_CLASS, LABEL_CLASS } from './Ui';
 
-export function LoginView({ users = [], onLogin }) {
-  const [email, setEmail] = useState(users.find((u) => u.ativo !== false)?.email || '');
-  const [senha, setSenha] = useState('demo2027');
-  const [erro, setErro] = useState('');
+export function LoginView({
+  sessionError = '',
+  inviteToken = null,
+  onServerLogin,
+  onAcceptInvite
+}) {
+  const [email, setEmail] = useState('');
+  const [senha, setSenha] = useState('');
+  const [novaSenha, setNovaSenha] = useState('');
+  const [confirmarSenha, setConfirmarSenha] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [erro, setErro] = useState(sessionError);
 
-  function handleSubmit(e) {
+  async function handleServerSubmit(e) {
     e.preventDefault();
     setErro('');
-    const normalized = email.trim().toLowerCase();
-    const conta = users.find((u) => u.email?.toLowerCase() === normalized);
-    if (!conta) {
-      setErro('Conta não encontrada. Escolha uma das contas cadastradas ao lado ou confira o e-mail.');
+    setSubmitting(true);
+    try {
+      await onServerLogin(email.trim(), senha);
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível entrar. Verifique seu e-mail e senha.');
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
+  async function handleInviteSubmit(e) {
+    e.preventDefault();
+    setErro('');
+    if (novaSenha.length < 8) {
+      setErro('A senha precisa ter pelo menos 8 caracteres.');
       return;
     }
-    if (conta.ativo === false) {
-      setErro('Esta conta está desativada. A autoria dos registros anteriores continua preservada.');
+    if (novaSenha !== confirmarSenha) {
+      setErro('As senhas digitadas não coincidem.');
       return;
     }
-    onLogin(conta.id);
+    setSubmitting(true);
+    try {
+      await onAcceptInvite(inviteToken, novaSenha);
+    } catch (err) {
+      setErro(err?.message || 'Não foi possível ativar o convite.');
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -33,112 +59,151 @@ export function LoginView({ users = [], onLogin }) {
               <img src={leviataLogo} alt="" className="size-8 object-contain" />
             </div>
             <div>
-              <p className="text-lg font-extrabold tracking-tight">SAP Leviatã</p>
+              <p className="text-lg font-extrabold tracking-tight">Portal Leviatã</p>
               <p className="text-[11px] font-medium text-blue-100">Equipe Leviatã · UEA / EST</p>
             </div>
           </div>
 
           <div className="relative space-y-2">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight leading-tight">
-              Acesso individual ao portal interno
+              {inviteToken
+                ? 'Ativar seu acesso individual'
+                : 'Acesso individual ao portal interno'}
             </h1>
             <p className="text-sm text-blue-100/90 leading-relaxed">
-              O sistema aplica automaticamente as permissões de setor, subsetor e cargo após o login.
+              {inviteToken
+                ? 'Defina sua senha pessoal para concluir o convite e acessar o banco real do portal.'
+                : 'As permissões de setor, subsetor e cargo são aplicadas automaticamente pelo servidor.'}
             </p>
           </div>
         </div>
 
         <Card className="lg:col-span-3 p-6 sm:p-8 space-y-6">
-          <div>
-            <h2 className="text-xl font-bold text-slate-900">Entrar</h2>
-            <p className="mt-1 text-xs text-slate-500">
-              Ambiente de demonstração com dados fictícios salvos no navegador.
-            </p>
-          </div>
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div>
-              <label className={LABEL_CLASS}>E-mail institucional</label>
-              <div className="relative">
-                <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="email"
-                  required
-                  className={`${INPUT_CLASS} pl-9`}
-                  placeholder="nome@leviata.uea.edu.br"
-                  value={email}
-                  onChange={(e) => {
-                    setEmail(e.target.value);
-                    if (erro) setErro('');
-                  }}
-                />
+          {inviteToken ? (
+            <>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Ativar convite e definir senha</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Link único válido por 72h. Use uma senha forte com pelo menos 8 caracteres.
+                </p>
               </div>
-            </div>
 
-            <div>
-              <label className={LABEL_CLASS}>Senha (simulação)</label>
-              <div className="relative">
-                <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="password"
-                  required
-                  className={`${INPUT_CLASS} pl-9`}
-                  value={senha}
-                  onChange={(e) => setSenha(e.target.value)}
-                />
+              <form onSubmit={handleInviteSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="invite-password" className={LABEL_CLASS}>Nova senha</label>
+                  <div className="relative">
+                    <KeyRound className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input id="invite-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className={`${INPUT_CLASS} pl-9`}
+                      placeholder="Mínimo de 8 caracteres"
+                      value={novaSenha}
+                      onChange={(e) => {
+                        setNovaSenha(e.target.value);
+                        if (erro) setErro('');
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label htmlFor="invite-confirm-password" className={LABEL_CLASS}>Confirmar senha</label>
+                  <div className="relative">
+                    <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input id="invite-confirm-password"
+                      type="password"
+                      required
+                      minLength={8}
+                      autoComplete="new-password"
+                      className={`${INPUT_CLASS} pl-9`}
+                      placeholder="Repita sua senha"
+                      value={confirmarSenha}
+                      onChange={(e) => {
+                        setConfirmarSenha(e.target.value);
+                        if (erro) setErro('');
+                      }}
+                    />
+                  </div>
+                </div>
+
+                {erro && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{erro}</span>
+                  </div>
+                )}
+
+                <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+                  {submitting ? 'Ativando...' : 'Definir senha e entrar'}
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </form>
+            </>
+          ) : (
+            <>
+              <div>
+                <h2 className="text-xl font-bold text-slate-900">Entrar no Portal Leviatã</h2>
+                <p className="mt-1 text-xs text-slate-500">
+                  Acesso real com e-mail e senha cadastrados por convite no banco da equipe.
+                </p>
               </div>
-            </div>
 
-            {erro && (
-              <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{erro}</span>
-              </div>
-            )}
+              <form onSubmit={handleServerSubmit} className="space-y-4">
+                <div>
+                  <label htmlFor="login-email" className={LABEL_CLASS}>E-mail</label>
+                  <div className="relative">
+                    <Mail className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input id="login-email"
+                      type="email"
+                      required
+                      autoComplete="email"
+                      className={`${INPUT_CLASS} pl-9`}
+                      placeholder="seu.email@dominio.com"
+                      value={email}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (erro) setErro('');
+                      }}
+                    />
+                  </div>
+                </div>
 
-            <Button type="submit" variant="primary" size="lg" className="w-full">
-              Acessar portal
-              <ArrowRight className="h-4 w-4" />
-            </Button>
-          </form>
+                <div>
+                  <label htmlFor="login-password" className={LABEL_CLASS}>Senha</label>
+                  <div className="relative">
+                    <Lock className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input id="login-password"
+                      type="password"
+                      required
+                      autoComplete="current-password"
+                      className={`${INPUT_CLASS} pl-9`}
+                      value={senha}
+                      onChange={(e) => {
+                        setSenha(e.target.value);
+                        if (erro) setErro('');
+                      }}
+                    />
+                  </div>
+                </div>
 
-          <div className="border-t border-slate-100 pt-4 space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Acesso rápido (perfis demo)
-            </p>
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-52 overflow-y-auto pr-1">
-              {users.map((u) => {
-                const inativo = u.ativo === false;
-                return (
-                  <button
-                    key={u.id}
-                    type="button"
-                    onClick={() => {
-                      if (inativo) {
-                        setEmail(u.email || '');
-                        setErro('Esta conta está desativada. A autoria dos registros anteriores continua preservada.');
-                        return;
-                      }
-                      onLogin(u.id);
-                    }}
-                    className="flex items-center justify-between gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-2 text-left hover:border-[#024ED7]/40 hover:bg-blue-50/40 transition-colors cursor-pointer"
-                  >
-                    <div className="min-w-0">
-                      <p className="text-xs font-semibold text-slate-900 truncate">{u.nome}</p>
-                      <p className="text-[10px] text-slate-500 truncate">
-                        {u.setor} · {u.cargo}
-                      </p>
-                    </div>
-                    {inativo ? (
-                      <Badge tone="orange">Inativo</Badge>
-                    ) : (
-                      <Badge tone="sky">{u.cargo}</Badge>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                {erro && (
+                  <div className="flex items-start gap-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+                    <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                    <span>{erro}</span>
+                  </div>
+                )}
+
+                <Button type="submit" variant="primary" size="lg" className="w-full" disabled={submitting}>
+                  {submitting ? 'Entrando...' : 'Acessar portal'}
+                  <ArrowRight className="h-4 w-4" />
+                </Button>
+              </form>
+
+            </>
+          )}
         </Card>
       </div>
     </div>

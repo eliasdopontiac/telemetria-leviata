@@ -9,7 +9,9 @@ const BADGE_STYLES = {
   royal: 'border-blue-200 bg-blue-50 text-[#024ED7]',
   orange: 'border-orange-200 bg-orange-50 text-[#C2410C]',
   emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700',
-  violet: 'border-violet-200 bg-violet-50 text-violet-700'
+  violet: 'border-violet-200 bg-violet-50 text-violet-700',
+  pink: 'border-pink-200 bg-pink-50 text-pink-700',
+  rose: 'border-rose-200 bg-rose-50 text-rose-700'
 };
 
 export function Badge({ tone = 'neutral', className, children }) {
@@ -35,7 +37,7 @@ export function Button({
 }) {
   const variants = {
     primary: 'bg-[#024ED7] text-white border border-[#024ED7] hover:bg-[#0140B2] shadow-xs',
-    accent: 'bg-[#FF6705] text-white border border-[#FF6705] hover:bg-[#E65C04] shadow-xs',
+    accent: 'bg-[#AD3C07] text-white border border-[#AD3C07] hover:bg-[#92330A] shadow-xs',
     secondary: 'bg-white text-slate-800 border border-slate-200 hover:bg-slate-50 hover:border-slate-300',
     ghost: 'bg-transparent text-slate-600 border border-transparent hover:text-slate-900 hover:bg-slate-100'
   };

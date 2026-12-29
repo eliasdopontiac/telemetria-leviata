@@ -14,7 +14,7 @@ O SAP Leviatã é o portal interno da equipe para acompanhar atividades, consult
 1. Mostrar o nome do membro e seu vínculo na equipe. Exemplo — **Marketing › Produção Audiovisual · Membro**.
 2. Colocar **Minhas atividades** e **Próximos compromissos** no primeiro bloco. Mostrar o responsável, o prazo e o status quando se aplicarem.
 3. Mostrar abaixo os encaminhamentos de atas, os bloqueios por materiais e as compras que o membro pode acompanhar.
-4. Exibir ações de criação, publicação e aprovação conforme as permissões da conta. Posicionar **Registrar compra rápida** na tela de Compras.
+4. Exibir ações de criação, publicação e aprovação conforme as permissões da conta. Mostrar o fluxo de solicitação formal na tela de Compras.
 
 ## Setores, subsetores e cargos
 
@@ -44,8 +44,9 @@ O login usa a conta individual. O servidor carrega os vínculos cadastrados e ap
 | --- | --- |
 | Atribuir ou reatribuir, registrar a entrega, encerrar e reabrir uma atividade | Líder e Gerente, dentro do seu escopo de atuação. |
 | Consultar atividades, atas e demais registros de todos os setores e alterar prazos de atividades | Capitão. |
-| Redigir e enviar uma ata para validação, inclusive ata de compra | Líder e Gerente, dentro do seu escopo de atuação. |
-| Validar uma ata | Financeiro e Capitão. A ata só fica validada quando as duas validações forem registradas. |
+| Registrar uma ata de reunião setorial | Líder e Gerente do setor. O registro é imediato. |
+| Redigir e enviar uma ata de compra para validação | Líder e Gerente, dentro do seu escopo de atuação. |
+| Validar uma ata de compra | Financeiro e Capitão. A ata de compra fica validada após os dois registros. |
 
 Membros atribuídos executam suas etapas e registram o progresso no checklist. A entrega formal, o encerramento e a reabertura ficam a cargo do Líder ou Gerente. A validação de uma ata de compra é uma ação distinta da aprovação da despesa.
 
@@ -125,9 +126,9 @@ Uma etapa que precisa de prazo no cronograma, responsável de outro setor ou dep
 
 Os comentários ficam no histórico da atividade, com autor e data. Servem para registrar dúvidas, decisões, evidências e atualizações ligadas à execução. Em uma atividade compartilhada, os setores envolvidos podem participar conforme suas permissões. Menções a pessoas notificam apenas quem já tem acesso ao registro.
 
-### Mensagens
+### Conversas por entrega compartilhada
 
-O portal permite conversas diretas entre membros e conversas em grupo vinculadas a uma entrega compartilhada. Cada conversa mostra seus participantes e indica mensagens novas. Uma mensagem pode apontar para uma atividade para facilitar a consulta. O acesso ao registro vinculado continua sujeito às permissões do portal. Quando uma conversa define um prazo, uma decisão ou um novo passo, a informação deve ser registrada na atividade para aparecer no histórico e nos painéis correspondentes.
+O portal prevê conversas em grupo vinculadas a uma entrega compartilhada. Cada conversa mostra seus participantes e indica mensagens novas. Uma mensagem pode apontar para uma atividade para facilitar a consulta. O acesso ao registro vinculado continua sujeito às permissões do portal. Quando uma conversa define um prazo, uma decisão ou um novo passo, a informação deve ser registrada na atividade para aparecer no histórico e nos painéis correspondentes.
 
 **Exemplo da caixa elétrica.** Na atividade **Fabricar a caixa**, Mecânica pode marcar *cortar as peças*, *montar a caixa* e *conferir as dimensões*. A Elétrica registra no comentário da atividade compartilhada a medida que precisa ser conferida. Quando a fabricação terminar, os dois setores podem combinar a entrega por mensagem. A conclusão da fabricação é registrada na atividade para atualizar a dependência da montagem no cronograma.
 
@@ -150,7 +151,7 @@ A seção **Estoque** abre no setor vinculado à conta e permite filtrar por sub
 
 ## Reuniões setoriais e disponibilidade
 
-No **Calendário**, Líderes e Gerentes podem marcar reuniões do próprio setor. Ao criar uma reunião, o organizador escolhe o setor, o subsetor quando aplicável e os participantes cadastrados. O convite inclui pauta, data, horário, duração e local ou link. Os convidados podem confirmar, recusar ou indicar que ainda precisam confirmar. Quando a reunião gerar uma ata, ela pode ser vinculada ao evento e segue o fluxo de validação do Financeiro e do Capitão.
+No **Calendário**, Líderes e Gerentes podem marcar reuniões do próprio setor. Ao criar uma reunião, o organizador escolhe o setor, o subsetor quando aplicável e os participantes cadastrados. O convite inclui pauta, data, horário, duração e local ou link. Os convidados podem confirmar, recusar ou indicar que ainda precisam confirmar. A ata setorial fica disponível ao ser registrada e pode ser vinculada ao evento.
 
 Cada pessoa registra a própria disponibilidade semanal e pode adicionar exceções para datas específicas. Na seção **Disponibilidade do setor**, Líderes e Gerentes consultam os horários de cada membro do próprio setor, com filtro por subsetor e período. Essa consulta fica disponível diretamente no Calendário, inclusive antes de criar um convite.
 
@@ -167,18 +168,18 @@ A ficha usa os mesmos dados de atividades e disponibilidade do Calendário. Ao m
 ## Avisos, histórico e gestão de membros
 
 - **Avisos da atividade.** Notificar Líderes e Gerentes responsáveis e os membros atribuídos à atividade sobre atribuições, mudanças de prazo, bloqueios, registro de entrega, encerramento e reabertura. O aviso aponta para a atividade e informa o que mudou.
-- **Histórico de decisões.** Registrar autoria, data e motivo de mudanças relevantes. Em alterações de prazo, manter o prazo anterior e o novo. Registrar também entregas, encerramentos, reaberturas e cada uma das duas validações de ata.
+- **Histórico de decisões.** Registrar autoria, data e motivo de mudanças relevantes. Em alterações de prazo, manter o prazo anterior e o novo. Registrar também entregas, encerramentos, reaberturas e cada uma das duas validações das atas de compra.
 - **Entrada, saída e troca de função.** Usar contas individuais para cadastro, mudanças de setor, subsetor e cargo e encerramento de acesso. Atualizar as permissões quando o vínculo mudar e preservar a autoria das ações anteriores quando uma conta for desativada.
 
 ### Decisões pendentes
 
-- Definir quem, dentro do Financeiro, fica autorizado a validar atas e como o portal publica a versão validada.
+- Definir quem, dentro do Financeiro, fica autorizado a validar atas de compra e como o portal publica a versão validada.
 - Definir quem aprova despesas e registra recebimentos.
 - Definir quais informações setoriais entram no painel compartilhado da Diretoria.
 - Definir quais eventos do calendário, como datas acadêmicas da UEA, podem ser compartilhados com toda a equipe.
 - Confirmar a lista de subsetores e quem mantém os vínculos das contas atualizados.
 - Definir quem pode abrir uma entrega compartilhada e incluir atividades ou anexos nela.
-- Definir se qualquer membro pode iniciar conversas com outros setores e quem pode incluir participantes em conversas de uma entrega compartilhada.
+- Definir quem pode iniciar conversas em grupo e incluir participantes em uma entrega compartilhada.
 - Definir quais cargos podem cadastrar itens, registrar movimentações, ajustar saldos e autorizar transferências ou empréstimos.
 
 ## Implementação
@@ -205,7 +206,7 @@ A ficha usa os mesmos dados de atividades e disponibilidade do Calendário. Ao m
 - Cada um dos quatro setores tem seu próprio inventário. Uma conta acessa os itens e as movimentações autorizados para seu vínculo, e uma transferência atualiza uma única vez os estoques de origem e destino.
 - Uma compra só pode ser aprovada por uma conta com essa permissão no escopo da compra, e a aprovação registra a identidade dessa conta.
 - A API permite atribuir, entregar, encerrar e reabrir atividades somente a Líderes e Gerentes no escopo autorizado. O Capitão consulta registros de todos os setores e consegue alterar prazos.
-- Uma ata enviada por Líder ou Gerente continua pendente com apenas uma validação. Ela fica validada depois dos registros do Financeiro e do Capitão.
+- Uma ata de reunião setorial aparece imediatamente para os perfis autorizados após o registro. Uma ata de compra permanece pendente até receber as validações do Financeiro e do Capitão.
 - Ao mudar o prazo de uma atividade, o histórico conserva a data anterior, a nova, o autor, a data da alteração e o motivo. O aviso chega aos Líderes e Gerentes responsáveis e aos membros atribuídos.
 - Uma mudança de setor ou cargo atualiza o acesso da conta. A desativação encerra o acesso e mantém a autoria dos registros anteriores.
 - Um Líder ou Gerente seleciona participantes cadastrados, compara seus horários e marca uma reunião do setor. O calendário distingue conflito de falta de informação. Ao remarcar ou cancelar a reunião, os convidados recebem um aviso e o evento é atualizado em suas agendas.

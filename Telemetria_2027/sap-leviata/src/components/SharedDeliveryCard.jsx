@@ -1,8 +1,9 @@
-import React from 'react';
-import { ArrowRight, CheckCircle2, Clock, Link2, Lock } from 'lucide-react';
-import { podeEditarEtapaEntrega } from '../lib/permissions';
-import { Badge, Card, INPUT_CLASS } from './Ui';
-import { cn, formatDateShort } from '../lib/cn';
+import React, { useState } from 'react';
+import { ArrowRight, CheckCircle2, Clock, Link2, Lock, Plus, Trash2 } from 'lucide-react';
+import { getSetorById, SETORES_OFICIAIS } from '../data/estruturaEquipe';
+import { podeEditarEtapaEntrega, podeGerenciarEntregaCompartilhada } from '../lib/permissions';
+import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS } from './Ui';
+import { cn, computeTimelineScale, formatDateShort, getCurrentLocalIso } from '../lib/cn';
 
 const STATUS_META = {
   concluida: { label: 'Concluída', tone: 'emerald' },
@@ -11,22 +12,58 @@ const STATUS_META = {
   bloqueada: { label: 'Aguardando etapa anterior', tone: 'orange' }
 };
 
-function dayIndex(iso) {
-  if (!iso) return 1;
-  const [, , d] = iso.split('-').map(Number);
-  return Math.max(1, Math.min(31, d || 1));
-}
-
 export function SharedDeliveryCard({
   entrega,
   currentUser,
+  isBusy = false,
   onUpdateEtapa,
-  marcoData = '2027-01-20'
+  onAddEtapa,
+  onRemoveEtapa,
+  onDeleteEntrega,
+  marcoData = null
 }) {
-  const minDay = 4;
-  const maxDay = 24;
-  const span = maxDay - minDay;
-  const marcoPct = Math.min(100, Math.max(0, ((dayIndex(marcoData) - minDay) / span) * 100));
+  const [showAdd, setShowAdd] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const setoresIds =
+    Array.isArray(entrega.setoresEnvolvidos) && entrega.setoresEnvolvidos.length > 0
+      ? entrega.setoresEnvolvidos
+      : ['mecanica-naval', 'eletrica'];
+  const today = getCurrentLocalIso();
+  const [stageForm, setStageForm] = useState({
+    titulo: '',
+    setorResponsavel: setoresIds[0],
+    responsavel: currentUser?.nome || '',
+    inicio: today,
+    fim: marcoData || today,
+    dependeDe: ''
+  });
+
+  const podeGerir = podeGerenciarEntregaCompartilhada(currentUser);
+  const marcoRef = marcoData || entrega.etapas?.[entrega.etapas.length - 1]?.fim || today;
+  const scale = computeTimelineScale(
+    [
+      marcoRef,
+      ...entrega.etapas.flatMap((e) => [e.inicio, e.fim])
+    ].filter(Boolean),
+    1
+  );
+  const marcoPct = scale.percentOf(marcoRef);
+
+  async function handleAddStage(e) {
+    e.preventDefault();
+    if (!stageForm.titulo.trim()) return;
+    const ok = await onAddEtapa?.(entrega.id, stageForm);
+    if (!ok) return;
+    setStageForm({
+      titulo: '',
+      setorResponsavel: setoresIds[0],
+      responsavel: currentUser?.nome || '',
+      inicio: today,
+      fim: marcoRef,
+      dependeDe: ''
+    });
+    setShowAdd(false);
+  }
 
   return (
     <Card className="space-y-4">
@@ -42,28 +79,157 @@ export function SharedDeliveryCard({
           <h3 className="mt-1.5 text-lg font-semibold text-slate-900">{entrega.titulo}</h3>
           <p className="mt-0.5 text-xs text-slate-500">{entrega.resumo}</p>
         </div>
-        <div className="flex flex-wrap gap-1.5 shrink-0">
-          <Badge tone="neutral">Mecânica Naval</Badge>
-          <Badge tone="neutral">Elétrica Embarcada</Badge>
+        <div className="flex flex-col sm:items-end gap-2 shrink-0">
+          <div className="flex flex-wrap gap-1.5">
+            {setoresIds.map((sid) => (
+              <Badge key={sid} tone="neutral">
+                {getSetorById(sid)?.nome || sid}
+              </Badge>
+            ))}
+          </div>
+          {podeGerir && onDeleteEntrega && (
+            <div className="flex items-center gap-1.5">
+              {confirmDelete ? (
+                <>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    disabled={isBusy}
+                    className="text-red-600 hover:bg-red-50"
+                    onClick={() => {
+                      onDeleteEntrega(entrega.id);
+                      setConfirmDelete(false);
+                    }}
+                  >
+                    Confirmar exclusão
+                  </Button>
+                  <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                    Cancelar
+                  </Button>
+                </>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(true)}
+                  className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-red-600 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Excluir entrega
+                </button>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
       {/* Cronograma estilo Gantt simplificado */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between text-[11px] text-slate-500">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span className="font-semibold uppercase tracking-wider">Cronograma de etapas</span>
-          <span className="font-mono-tech text-[#FF6705]">
-            Marco: Teste na água ({formatDateShort(marcoData)})
-          </span>
+          <div className="flex items-center gap-3">
+            <span className="font-mono-tech text-[#FF6705]">
+              Marco: {formatDateShort(marcoRef)}
+            </span>
+            {podeGerir && onAddEtapa && (
+              <Button variant="secondary" size="sm" onClick={() => setShowAdd((v) => !v)}>
+                <Plus className="h-3.5 w-3.5" />
+                Etapa
+              </Button>
+            )}
+          </div>
         </div>
+
+        {showAdd && onAddEtapa && (
+          <form
+            onSubmit={handleAddStage}
+            className="rounded-lg border border-blue-200 bg-blue-50/40 p-3 space-y-2.5"
+          >
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div>
+                <label className={LABEL_CLASS}>Título da etapa</label>
+                <input
+                  required
+                  className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                  placeholder="Ex.: Testar vedação na bancada"
+                  value={stageForm.titulo}
+                  onChange={(e) => setStageForm({ ...stageForm, titulo: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Setor responsável</label>
+                <select
+                  className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                  value={stageForm.setorResponsavel}
+                  onChange={(e) => setStageForm({ ...stageForm, setorResponsavel: e.target.value })}
+                >
+                  {setoresIds.map((sid) => (
+                    <option key={sid} value={sid}>
+                      {getSetorById(sid)?.nome || SETORES_OFICIAIS.find((s) => s.id === sid)?.nome || sid}
+                    </option>
+                  ))}
+                  <option value="ambos">Conjunta (todos os setores)</option>
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5">
+              <div>
+                <label className={LABEL_CLASS}>Responsável</label>
+                <input
+                  className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                  value={stageForm.responsavel}
+                  onChange={(e) => setStageForm({ ...stageForm, responsavel: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Início</label>
+                <input
+                  type="date"
+                  className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                  value={stageForm.inicio}
+                  onChange={(e) => setStageForm({ ...stageForm, inicio: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Fim</label>
+                <input
+                  type="date"
+                  className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                  value={stageForm.fim}
+                  onChange={(e) => setStageForm({ ...stageForm, fim: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Depende de</label>
+                <select
+                  className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                  value={stageForm.dependeDe}
+                  onChange={(e) => setStageForm({ ...stageForm, dependeDe: e.target.value })}
+                >
+                  <option value="">Sem dependência</option>
+                  {entrega.etapas.map((et) => (
+                    <option key={et.id} value={et.id}>
+                      {et.ordem}. {et.titulo}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={() => setShowAdd(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" size="sm" disabled={isBusy}>
+                Adicionar etapa
+              </Button>
+            </div>
+          </form>
+        )}
 
         <div className="space-y-2">
           {entrega.etapas.map((etapa) => {
             const st = STATUS_META[etapa.status] || STATUS_META.a_fazer;
-            const startPct = Math.max(0, ((dayIndex(etapa.inicio) - minDay) / span) * 100);
-            const endPct = Math.min(100, ((dayIndex(etapa.fim) - minDay) / span) * 100);
-            const widthPct = Math.max(4, endPct - startPct);
-            const podeEditar = podeEditarEtapaEntrega(currentUser, etapa);
+            const { leftPct: startPct, widthPct } = scale.spanPercent(etapa.inicio, etapa.fim);
+            const podeEditar = podeEditarEtapaEntrega(currentUser, etapa, entrega);
             const etapaAnterior = etapa.dependeDe
               ? entrega.etapas.find((e) => e.id === etapa.dependeDe)
               : null;
@@ -133,6 +299,17 @@ export function SharedDeliveryCard({
                         Somente {etapa.setorLabel} edita
                       </span>
                     )}
+                    {podeGerir && onRemoveEtapa && (
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() => onRemoveEtapa(entrega.id, etapa.id)}
+                        aria-label={`Remover etapa ${etapa.titulo}`}
+                        className="p-1 text-slate-400 hover:text-red-600 cursor-pointer disabled:opacity-40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    )}
                   </div>
                 </div>
 
@@ -151,7 +328,7 @@ export function SharedDeliveryCard({
                   <div
                     className="absolute top-0 bottom-0 w-0.5 bg-[#FF6705]"
                     style={{ left: `${marcoPct}%` }}
-                    title={`Marco: ${formatDateShort(marcoData)}`}
+                    title={`Marco: ${formatDateShort(marcoRef)}`}
                   />
                 </div>
               </div>
@@ -161,16 +338,18 @@ export function SharedDeliveryCard({
       </div>
 
       {/* Requisitos compartilhados */}
-      <div className="rounded-lg border border-slate-200 bg-white p-3.5">
-        <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-          Requisitos compartilhados da entrega
-        </p>
-        <ul className="space-y-1 text-xs text-slate-600 list-disc pl-4">
-          {entrega.requisitos.map((req, idx) => (
-            <li key={idx}>{req}</li>
-          ))}
-        </ul>
-      </div>
+      {(entrega.requisitos || []).length > 0 && (
+        <div className="rounded-lg border border-slate-200 bg-white p-3.5">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            Requisitos compartilhados da entrega
+          </p>
+          <ul className="space-y-1 text-xs text-slate-600 list-disc pl-4">
+            {entrega.requisitos.map((req, idx) => (
+              <li key={idx}>{req}</li>
+            ))}
+          </ul>
+        </div>
+      )}
     </Card>
   );
 }

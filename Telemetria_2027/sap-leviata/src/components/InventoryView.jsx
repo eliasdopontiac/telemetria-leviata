@@ -1,34 +1,59 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeftRight,
   Box,
+  Pencil,
   Plus,
+  Search,
+  Trash2,
   Wrench
 } from 'lucide-react';
-import { DEMO_TODAY, getSetorById, SETORES_OFICIAIS } from '../data/mockData';
+import { getSetorById, SETORES_OFICIAIS } from '../data/estruturaEquipe';
+import { hasGlobalAccess } from '../lib/permissions';
 import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
-import { cn, formatDateShort } from '../lib/cn';
+import { MemberSelect } from './MemberSelect';
+import { cn, formatDateShort, getCurrentLocalIso } from '../lib/cn';
 
 const MOV_META = {
   entrada: { label: 'Entrada', tone: 'emerald' },
   retirada: { label: 'Retirada', tone: 'orange' },
   devolucao: { label: 'Devolução', tone: 'sky' },
   reserva: { label: 'Reserva', tone: 'violet' },
+  reserva_liberada: { label: 'Reserva liberada', tone: 'neutral' },
   ajuste: { label: 'Ajuste', tone: 'neutral' },
   transferencia: { label: 'Transferência', tone: 'royal' }
 };
 
 export function InventoryView({
   currentUser,
+  membros = [],
+  refDate,
   visiveis,
   isBusy = false,
   onCreateItem,
+  onEditItem,
+  onDeleteItem,
+  onReleaseReservation,
   onRegisterMove
 }) {
+  const today = refDate || getCurrentLocalIso();
+  const [setorFiltro, setSetorFiltro] = useState('Todos');
   const [subsetorFiltro, setSubsetorFiltro] = useState('Todos');
+  const [tipoFiltro, setTipoFiltro] = useState('todos');
+  const [busca, setBusca] = useState('');
   const [modalItem, setModalItem] = useState(false);
+  const [modalEdit, setModalEdit] = useState(null);
   const [modalMov, setModalMov] = useState(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [editItemForm, setEditItemForm] = useState({
+    nome: '',
+    categoria: '',
+    subsetor: '',
+    localizacao: '',
+    unidade: 'un',
+    minimo: 0
+  });
 
   const setorInfo = getSetorById(currentUser.setorId);
   const subsetoresDisponiveis = setorInfo ? setorInfo.subsetores : [];
@@ -37,7 +62,7 @@ export function InventoryView({
     nome: '',
     tipo: 'consumivel',
     categoria: '',
-    subsetor: currentUser.subsetor,
+    subsetor: currentUser.subsetor || subsetoresDisponiveis[0] || '',
     localizacao: '',
     unidade: 'un',
     saldo: 0,
@@ -49,37 +74,53 @@ export function InventoryView({
     quantidade: 1,
     novoSaldo: 0,
     destinoSetorId: 'eletrica',
+    responsavelId: currentUser.id,
     emprestadoPara: currentUser.nome,
-    devolucaoPrevista: '2027-01-25',
+    emprestimoId: '',
+    devolucaoPrevista: today,
     atividadeId: '',
     compraId: '',
     motivo: ''
   });
 
-  const itens = (visiveis.estoque || []).filter((item) =>
-    subsetorFiltro === 'Todos' ? true : item.subsetor === subsetorFiltro
+  const q = busca.trim().toLowerCase();
+  const todosItens = visiveis.estoque || [];
+  const itens = todosItens.filter((item) => {
+    if (hasGlobalAccess(currentUser) && setorFiltro !== 'Todos' && item.setorId !== setorFiltro) return false;
+    if (subsetorFiltro !== 'Todos' && item.subsetor !== subsetorFiltro) return false;
+    if (tipoFiltro === 'consumivel' && item.tipo !== 'consumivel') return false;
+    if (tipoFiltro === 'reutilizavel' && item.tipo !== 'reutilizavel') return false;
+    if (tipoFiltro === 'emprestados' && !(item.emprestimos || []).length) return false;
+    if (q && !`${item.nome} ${item.localizacao} ${item.categoria || ''}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+
+  const membrosElegiveisMov = useMemo(() => {
+    if (!modalMov) return [];
+    return membros.filter((m) => m.ativo !== false && m.setorId === modalMov.setorId);
+  }, [membros, modalMov]);
+
+  const abaixoMinimo = todosItens.filter((i) => {
+    const reservado = (i.reservas || []).reduce((acc, r) => acc + (Number(r.quantidade) || 0), 0);
+    return i.tipo === 'consumivel' && i.minimo > 0 && i.saldo - reservado < i.minimo;
+  });
+
+  const atrasados = todosItens.flatMap((i) =>
+    (i.emprestimos || [])
+      .filter((e) => e.devolucaoPrevista && e.devolucaoPrevista < today)
+      .map((e) => ({ itemNome: i.nome, ...e }))
   );
 
-  const abaixoMinimo = itens.filter(
-    (i) => i.tipo === 'consumivel' && i.minimo > 0 && i.saldo < i.minimo
-  );
-  const atrasados = itens.filter(
-    (i) =>
-      i.tipo === 'reutilizavel' &&
-      i.emprestadoPara &&
-      i.devolucaoPrevista &&
-      i.devolucaoPrevista < DEMO_TODAY
-  );
-
-  function submitItem(e) {
+  async function submitItem(e) {
     e.preventDefault();
     if (!itemForm.nome.trim()) return;
-    onCreateItem(itemForm);
+    const ok = await onCreateItem(itemForm);
+    if (!ok) return;
     setItemForm({
       nome: '',
       tipo: 'consumivel',
       categoria: '',
-      subsetor: currentUser.subsetor,
+      subsetor: currentUser.subsetor || subsetoresDisponiveis[0] || '',
       localizacao: '',
       unidade: 'un',
       saldo: 0,
@@ -90,13 +131,18 @@ export function InventoryView({
 
   function openMove(item) {
     const outroSetor = SETORES_OFICIAIS.find((s) => s.id !== item.setorId);
+    const emps = item.emprestimos || [];
+    const membrosItem = membros.filter((m) => m.ativo !== false && m.setorId === item.setorId);
+    const firstMember = membrosItem[0] || currentUser;
     setMovForm({
-      tipo: item.tipo === 'reutilizavel' && item.emprestadoPara ? 'devolucao' : 'entrada',
+      tipo: item.tipo === 'reutilizavel' && emps.length > 0 ? 'devolucao' : 'entrada',
       quantidade: 1,
       novoSaldo: item.saldo,
       destinoSetorId: outroSetor?.id || 'eletrica',
-      emprestadoPara: currentUser.nome,
-      devolucaoPrevista: '2027-01-25',
+      responsavelId: firstMember.id,
+      emprestadoPara: firstMember.nome,
+      emprestimoId: emps[0]?.id || '',
+      devolucaoPrevista: today,
       atividadeId: '',
       compraId: '',
       motivo: ''
@@ -104,33 +150,37 @@ export function InventoryView({
     setModalMov(item);
   }
 
-  function submitMove(e) {
+  async function submitMove(e) {
     e.preventDefault();
     if (!modalMov) return;
     const at = visiveis.atividades.find((a) => a.id === movForm.atividadeId);
-    onRegisterMove(modalMov.id, {
+    const ok = await onRegisterMove(modalMov.id, {
       ...movForm,
       atividadeCodigo: at?.codigo || ''
     });
-    setModalMov(null);
+    if (ok) setModalMov(null);
   }
+
+  const empSelecionado = modalMov
+    ? (modalMov.emprestimos || []).find((e) => e.id === movForm.emprestimoId) || null
+    : null;
 
   return (
     <div className="space-y-5">
       <div className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium text-[#024ED7]">
-            {currentUser.setor} › {currentUser.subsetor}
+            {currentUser.setor}{currentUser.subsetor ? ` › ${currentUser.subsetor}` : ''}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">
             Estoque
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Consulte saldo disponível, reservas, empréstimos e transferências do seu setor.
+            Consulte saldo disponível, reservas, empréstimos por unidade e transferências do seu setor.
           </p>
         </div>
 
-        {currentUser.cargo !== 'Capitão' && (
+        {(!hasGlobalAccess(currentUser) || currentUser.cargo === 'Desenvolvedor') && (
           <Button variant="primary" onClick={() => setModalItem(true)}>
             <Plus className="h-4 w-4" />
             Cadastrar item
@@ -155,12 +205,47 @@ export function InventoryView({
               <AlertTriangle className="h-4 w-4 text-red-600 shrink-0" />
               <p className="text-xs text-red-900">
                 <strong>{atrasados.length}</strong> devoluç{atrasados.length > 1 ? 'ões atrasadas' : 'ão atrasada'}:{' '}
-                {atrasados.map((i) => `${i.nome} (${i.emprestadoPara})`).join(', ')}.
+                {atrasados.map((e) => `${e.itemNome} (${e.quantidade} · ${e.responsavel})`).join(', ')}.
               </p>
             </div>
           )}
         </div>
       )}
+
+      {/* Busca e filtros */}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+        <div className="relative flex-1 max-w-sm">
+          <Search className="h-4 w-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            className={cn(INPUT_CLASS, 'pl-9 py-1.5 text-xs')}
+            placeholder="Buscar item ou localização..."
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+          />
+        </div>
+        {hasGlobalAccess(currentUser) && (
+          <select
+            className={cn(INPUT_CLASS, 'sm:w-52 py-1.5 text-xs')}
+            value={setorFiltro}
+            onChange={(e) => setSetorFiltro(e.target.value)}
+          >
+            <option value="Todos">Todos os setores</option>
+            {SETORES_OFICIAIS.map((s) => (
+              <option key={s.id} value={s.id}>{s.nome}</option>
+            ))}
+          </select>
+        )}
+        <select
+          className={cn(INPUT_CLASS, 'sm:w-44 py-1.5 text-xs')}
+          value={tipoFiltro}
+          onChange={(e) => setTipoFiltro(e.target.value)}
+        >
+          <option value="todos">Todos os tipos</option>
+          <option value="consumivel">Consumíveis</option>
+          <option value="reutilizavel">Reutilizáveis</option>
+          <option value="emprestados">Com empréstimo</option>
+        </select>
+      </div>
 
       {/* Filtros por subsetor */}
       {subsetoresDisponiveis.length > 0 && (
@@ -187,14 +272,14 @@ export function InventoryView({
         <div className="xl:col-span-2 grid grid-cols-1 md:grid-cols-2 gap-3">
           {itens.map((item) => {
             const reservas = item.reservas || [];
+            const emprestimos = item.emprestimos || [];
             const reservado = reservas.reduce((acc, r) => acc + (Number(r.quantidade) || 0), 0);
+            const emprestadoQtd = emprestimos.reduce((acc, e) => acc + (Number(e.quantidade) || 0), 0);
             const disponivel = Math.max(0, item.saldo - reservado);
             const critico = item.tipo === 'consumivel' && item.minimo > 0 && disponivel < item.minimo;
-            const atrasado =
-              item.tipo === 'reutilizavel' &&
-              item.emprestadoPara &&
-              item.devolucaoPrevista &&
-              item.devolucaoPrevista < DEMO_TODAY;
+            const temAtraso = emprestimos.some(
+              (e) => e.devolucaoPrevista && e.devolucaoPrevista < today
+            );
             const setorLabel = getSetorById(item.setorId)?.nome || item.setorId;
 
             return (
@@ -202,7 +287,7 @@ export function InventoryView({
                 key={item.id}
                 className={cn(
                   'space-y-3',
-                  atrasado ? 'border-red-300' : critico && 'border-orange-300'
+                  temAtraso ? 'border-red-300' : critico && 'border-orange-300'
                 )}
               >
                 <div className="flex items-start justify-between gap-2">
@@ -217,8 +302,10 @@ export function InventoryView({
                         {item.tipo === 'consumivel' ? 'Consumível' : 'Reutilizável'}
                       </Badge>
                       {critico && <Badge tone="orange">Abaixo do mínimo</Badge>}
-                      {atrasado && <Badge tone="orange">Devolução atrasada</Badge>}
-                      {!atrasado && item.emprestadoPara && <Badge tone="sky">Emprestado</Badge>}
+                      {temAtraso && <Badge tone="orange">Devolução atrasada</Badge>}
+                      {!temAtraso && emprestadoQtd > 0 && (
+                        <Badge tone="sky">{emprestadoQtd} emprest.</Badge>
+                      )}
                     </div>
                     <h3 className="mt-2 text-sm font-semibold text-slate-900">{item.nome}</h3>
                     <p className="text-xs text-slate-500 mt-0.5">
@@ -241,33 +328,109 @@ export function InventoryView({
                 </div>
 
                 {reservas.length > 0 && (
-                  <div className="rounded-lg bg-violet-50/70 border border-violet-200 px-3 py-2 text-[11px] text-violet-900 space-y-0.5">
+                  <div className="rounded-lg bg-violet-50/70 border border-violet-200 px-3 py-2 text-[11px] text-violet-900 space-y-1">
                     <p className="font-semibold">Reservas ({reservado} {item.unidade}):</p>
                     {reservas.map((r) => (
-                      <p key={r.id}>
-                        {r.quantidade} {item.unidade} {r.atividadeCodigo ? `· ${r.atividadeCodigo}` : ''} · {r.por}
-                      </p>
+                      <div key={r.id} className="flex items-center justify-between gap-2">
+                        <span>
+                          {r.quantidade} {item.unidade} {r.atividadeCodigo ? `· ${r.atividadeCodigo}` : ''} · {r.por}
+                        </span>
+                        {onReleaseReservation && (
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => onReleaseReservation(item.id, r.id)}
+                            className="text-[10px] font-semibold text-violet-700 hover:underline cursor-pointer shrink-0"
+                          >
+                            Liberar
+                          </button>
+                        )}
+                      </div>
                     ))}
                   </div>
                 )}
 
-                {item.emprestadoPara && (
-                  <div
-                    className={cn(
-                      'rounded-lg border px-3 py-2 text-xs',
-                      atrasado
-                        ? 'bg-red-50 border-red-200 text-red-800'
-                        : 'bg-slate-50 border-slate-200/80 text-slate-600'
-                    )}
-                  >
-                    Retirado por <strong>{item.emprestadoPara}</strong>
-                    {item.devolucaoPrevista
-                      ? ` · devolução ${formatDateShort(item.devolucaoPrevista)}`
-                      : ''}
+                {emprestimos.length > 0 && (
+                  <div className="space-y-1.5">
+                    {emprestimos.map((emp) => {
+                      const empAtrasado = Boolean(emp.devolucaoPrevista && emp.devolucaoPrevista < today);
+                      return (
+                        <div
+                          key={emp.id}
+                          className={cn(
+                            'rounded-lg border px-3 py-2 text-xs',
+                            empAtrasado
+                              ? 'bg-red-50 border-red-200 text-red-800'
+                              : 'bg-slate-50 border-slate-200/80 text-slate-600'
+                          )}
+                        >
+                          <strong className="font-mono-tech">{emp.quantidade} {item.unidade}</strong> com{' '}
+                          <strong>{emp.responsavel}</strong>
+                          {emp.devolucaoPrevista
+                            ? ` · devolução ${formatDateShort(emp.devolucaoPrevista)}`
+                            : ''}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
 
-                <div className="flex justify-end pt-1">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <div className="flex items-center gap-1.5">
+                    {onEditItem && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setModalEdit(item);
+                          setEditItemForm({
+                            nome: item.nome || '',
+                            categoria: item.categoria || '',
+                            subsetor: item.subsetor || '',
+                            localizacao: item.localizacao || '',
+                            unidade: item.unidade || 'un',
+                            minimo: item.minimo || 0
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-500 hover:text-[#024ED7] cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        Editar
+                      </button>
+                    )}
+                    {onDeleteItem && reservas.length === 0 && emprestimos.length === 0 && (
+                      confirmDeleteId === item.id ? (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => {
+                              onDeleteItem(item.id);
+                              setConfirmDeleteId(null);
+                            }}
+                            className="text-[11px] font-semibold text-red-600 hover:underline cursor-pointer"
+                          >
+                            Confirmar
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="text-[11px] text-slate-500 hover:underline cursor-pointer"
+                          >
+                            Cancelar
+                          </button>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setConfirmDeleteId(item.id)}
+                          className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-red-600 cursor-pointer ml-2"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                          Excluir
+                        </button>
+                      )
+                    )}
+                  </div>
                   <Button variant="secondary" size="sm" onClick={() => openMove(item)}>
                     <ArrowLeftRight className="h-3.5 w-3.5" />
                     Movimentar
@@ -376,6 +539,7 @@ export function InventoryView({
               <input
                 type="number"
                 min="0"
+                step="1"
                 className={INPUT_CLASS}
                 value={itemForm.saldo}
                 onChange={(e) => setItemForm({ ...itemForm, saldo: e.target.value })}
@@ -386,6 +550,7 @@ export function InventoryView({
               <input
                 type="number"
                 min="0"
+                step="1"
                 className={INPUT_CLASS}
                 value={itemForm.minimo}
                 onChange={(e) => setItemForm({ ...itemForm, minimo: e.target.value })}
@@ -425,7 +590,14 @@ export function InventoryView({
         open={Boolean(modalMov)}
         onClose={() => setModalMov(null)}
         title="Registrar movimentação"
-        subtitle={modalMov ? `${modalMov.nome} · saldo total: ${modalMov.saldo} ${modalMov.unidade}` : ''}
+        subtitle={
+          modalMov
+            ? `${modalMov.nome} · disponível: ${Math.max(
+                0,
+                modalMov.saldo - (modalMov.reservas || []).reduce((a, r) => a + (Number(r.quantidade) || 0), 0)
+              )} de ${modalMov.saldo} ${modalMov.unidade}`
+            : ''
+        }
       >
         {modalMov && (
           <form onSubmit={submitMove} className="space-y-4">
@@ -451,6 +623,7 @@ export function InventoryView({
                   <input
                     type="number"
                     min="0"
+                    step="1"
                     required
                     className={INPUT_CLASS}
                     value={movForm.novoSaldo}
@@ -463,6 +636,12 @@ export function InventoryView({
                   <input
                     type="number"
                     min="1"
+                    step="1"
+                    max={
+                      movForm.tipo === 'devolucao' && modalMov.tipo === 'reutilizavel' && empSelecionado
+                        ? empSelecionado.quantidade
+                        : undefined
+                    }
                     required
                     className={INPUT_CLASS}
                     value={movForm.quantidade}
@@ -488,13 +667,20 @@ export function InventoryView({
             )}
 
             {movForm.tipo === 'retirada' && modalMov.tipo === 'reutilizavel' && (
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className={LABEL_CLASS}>Emprestado para</label>
-                  <input
-                    className={INPUT_CLASS}
+                  <MemberSelect
+                    members={membrosElegiveisMov}
                     value={movForm.emprestadoPara}
-                    onChange={(e) => setMovForm({ ...movForm, emprestadoPara: e.target.value })}
+                    onChange={(nome, m) =>
+                      setMovForm({
+                        ...movForm,
+                        emprestadoPara: nome,
+                        responsavelId: m?.id || ''
+                      })
+                    }
+                    placeholder="Selecionar membro..."
                   />
                 </div>
                 <div>
@@ -506,6 +692,28 @@ export function InventoryView({
                     onChange={(e) => setMovForm({ ...movForm, devolucaoPrevista: e.target.value })}
                   />
                 </div>
+              </div>
+            )}
+
+            {movForm.tipo === 'devolucao' && modalMov.tipo === 'reutilizavel' && (
+              <div>
+                <label className={LABEL_CLASS}>Qual empréstimo está sendo devolvido?</label>
+                <select
+                  required
+                  className={INPUT_CLASS}
+                  value={movForm.emprestimoId}
+                  onChange={(e) => setMovForm({ ...movForm, emprestimoId: e.target.value })}
+                >
+                  {(modalMov.emprestimos || []).length === 0 && (
+                    <option value="">Nenhum empréstimo ativo</option>
+                  )}
+                  {(modalMov.emprestimos || []).map((emp) => (
+                    <option key={emp.id} value={emp.id}>
+                      {emp.responsavel} — {emp.quantidade} {modalMov.unidade}
+                      {emp.devolucaoPrevista ? ` (prev. ${formatDateShort(emp.devolucaoPrevista)})` : ''}
+                    </option>
+                  ))}
+                </select>
               </div>
             )}
 
@@ -556,8 +764,105 @@ export function InventoryView({
               <Button variant="ghost" onClick={() => setModalMov(null)}>
                 Cancelar
               </Button>
-              <Button type="submit" variant="primary" disabled={isBusy}>
+              <Button
+                type="submit"
+                variant="primary"
+                disabled={
+                  isBusy ||
+                  (movForm.tipo === 'devolucao' &&
+                    modalMov.tipo === 'reutilizavel' &&
+                    (modalMov.emprestimos || []).length === 0)
+                }
+              >
                 Confirmar movimentação
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      {/* Modal: Editar item */}
+      <Modal
+        open={Boolean(modalEdit)}
+        onClose={() => setModalEdit(null)}
+        title="Editar item do estoque"
+        subtitle={modalEdit ? modalEdit.nome : ''}
+      >
+        {modalEdit && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await onEditItem?.(modalEdit.id, editItemForm);
+              if (ok) setModalEdit(null);
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className={LABEL_CLASS}>Nome</label>
+              <input
+                required
+                className={INPUT_CLASS}
+                value={editItemForm.nome}
+                onChange={(e) => setEditItemForm({ ...editItemForm, nome: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={LABEL_CLASS}>Categoria</label>
+                <input
+                  className={INPUT_CLASS}
+                  value={editItemForm.categoria}
+                  onChange={(e) => setEditItemForm({ ...editItemForm, categoria: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Subsetor</label>
+                <select
+                  className={INPUT_CLASS}
+                  value={editItemForm.subsetor}
+                  onChange={(e) => setEditItemForm({ ...editItemForm, subsetor: e.target.value })}
+                >
+                  {(getSetorById(modalEdit.setorId)?.subsetores || [modalEdit.subsetor]).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className={LABEL_CLASS}>Mínimo</label>
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  className={INPUT_CLASS}
+                  value={editItemForm.minimo}
+                  onChange={(e) => setEditItemForm({ ...editItemForm, minimo: e.target.value })}
+                />
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Unidade</label>
+                <input
+                  className={INPUT_CLASS}
+                  value={editItemForm.unidade}
+                  onChange={(e) => setEditItemForm({ ...editItemForm, unidade: e.target.value })}
+                />
+              </div>
+            </div>
+            <div>
+              <label className={LABEL_CLASS}>Localização</label>
+              <input
+                className={INPUT_CLASS}
+                value={editItemForm.localizacao}
+                onChange={(e) => setEditItemForm({ ...editItemForm, localizacao: e.target.value })}
+              />
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <Button variant="ghost" onClick={() => setModalEdit(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={isBusy}>
+                Salvar alterações
               </Button>
             </div>
           </form>

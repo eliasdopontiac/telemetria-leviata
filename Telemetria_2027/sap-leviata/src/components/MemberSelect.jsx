@@ -41,7 +41,7 @@ export function MemberSelect({
       >
         <span className={cn('truncate', selected || value ? 'text-slate-900' : 'text-slate-400')}>
           {selected
-            ? `${selected.nome} (${selected.subsetor})`
+            ? (selected.subsetor ? `${selected.nome} (${selected.subsetor})` : `${selected.nome} (${selected.cargo})`)
             : value || placeholder}
         </span>
         <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
@@ -88,7 +88,7 @@ export function MemberSelect({
                       <div className="min-w-0">
                         <p className="font-semibold truncate">{m.nome}</p>
                         <p className="text-[11px] text-slate-500 truncate">
-                          {m.subsetor} · {m.cargo}
+                          {[m.subsetor, m.cargo].filter(Boolean).join(' · ')}
                         </p>
                       </div>
                       {isSelected && <Check className="h-3.5 w-3.5 shrink-0" />}

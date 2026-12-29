@@ -1,26 +1,39 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
+  Cake,
   CalendarDays,
   ChevronLeft,
   ChevronRight,
   Clock,
+  FileText,
+  Flag,
   Lock,
   MapPin,
   Plus,
   Trash2,
   Users
 } from 'lucide-react';
-import { DIAS_SEMANA, getSetorById, TURNOS_SEMANA } from '../data/mockData';
-import { isDiretoria } from '../lib/permissions';
+import { DIAS_SEMANA, getSetorById, TURNOS_SEMANA } from '../data/estruturaEquipe';
+import { isCapitao, isDiretoria } from '../lib/permissions';
+import { gerarEventosAniversario } from '../services/sapService';
 import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
-import { cn, formatDateFull, formatDateShort } from '../lib/cn';
+import { addDaysIso, cn, formatDateFull, formatDateShort, getCurrentLocalIso } from '../lib/cn';
 
 const TIPO_META = {
   academico: { label: 'UEA / Acadêmico', tone: 'orange' },
   teste: { label: 'Teste Poraquê', tone: 'sky' },
   reuniao: { label: 'Reunião', tone: 'royal' },
-  entrega: { label: 'Entrega', tone: 'emerald' }
+  entrega: { label: 'Entrega', tone: 'emerald' },
+  aniversario: { label: 'Aniversário', tone: 'pink' },
+  prazo: { label: 'Prazo de atividade', tone: 'violet' }
+};
+
+const STATUS_ATIVIDADE_LABEL = {
+  a_fazer: 'A fazer',
+  em_andamento: 'Em andamento',
+  aguardando_material: 'Aguardando material',
+  concluida: 'Concluída'
 };
 
 const DISP_META = {
@@ -54,6 +67,15 @@ function getFirstWeekday(year, monthIndex) {
   return new Date(year, monthIndex, 1).getDay();
 }
 
+const WEEKDAY_LABELS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+
+function getWeekdayLabel(iso) {
+  if (!iso) return '';
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return '';
+  return WEEKDAY_LABELS[new Date(y, m - 1, d).getDay()];
+}
+
 function isoOf(year, monthIndex, day) {
   return `${year}-${String(monthIndex + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
@@ -64,10 +86,14 @@ export function CalendarView({
   state,
   visiveis,
   conflitos,
+  refDate = null,
   isBusy = false,
   initialEventId = null,
   onClearInitialEvent,
+  onNavigate,
   onCreateEvent,
+  onEditEvent,
+  onDeleteEvent,
   onUpdateAvailability,
   onAddException,
   onRemoveException,
@@ -75,15 +101,23 @@ export function CalendarView({
   onRespondRsvp,
   onUpdateMeeting
 }) {
+  const today = refDate || getCurrentLocalIso();
+  const [initY, initM] = today.split('-').map(Number);
+  const podeGerirDisponibilidade = Boolean(onUpdateAvailability);
   const [visao, setVisao] = useState('mes');
-  const [year, setYear] = useState(2027);
-  const [monthIndex, setMonthIndex] = useState(0);
+  const [year, setYear] = useState(initY || 2027);
+  const [monthIndex, setMonthIndex] = useState((initM || 1) - 1);
   const [modalNovo, setModalNovo] = useState(false);
   const [modalReuniao, setModalReuniao] = useState(false);
+  const [incluirOutrosSetores, setIncluirOutrosSetores] = useState(isCapitao(currentUser));
+  const [diaModalIso, setDiaModalIso] = useState(null);
+  const [diaSelecionadoIso, setDiaSelecionadoIso] = useState(today);
+  const [mostrarPrazos, setMostrarPrazos] = useState(true);
+  const [confirmDeleteEv, setConfirmDeleteEv] = useState(false);
   const [eventoSelecionadoId, setEventoSelecionadoId] = useState(initialEventId);
   const [subsetorDispFiltro, setSubsetorDispFiltro] = useState('Todos');
   const [turnoDispFiltro, setTurnoDispFiltro] = useState('tarde');
-  const [excForm, setExcForm] = useState({ data: '2027-01-20', status: 'ocupado' });
+  const [excForm, setExcForm] = useState({ data: addDaysIso(today, 2), status: 'ocupado' });
 
   const setorInfo = getSetorById(currentUser.setorId);
   const subsetores = setorInfo ? setorInfo.subsetores : [];
@@ -96,19 +130,23 @@ export function CalendarView({
     [membros, currentUser.setorId]
   );
 
+  const membrosAtivosTodos = useMemo(
+    () => membros.filter((m) => m.ativo !== false),
+    [membros]
+  );
+
   const [form, setForm] = useState({
     titulo: '',
     tipo: 'reuniao',
-    inicio: '2027-01-29',
-    fim: '2027-01-29',
+    inicio: today,
+    fim: today,
     visibilidade: 'setor',
     descricao: ''
   });
 
   const [reuniaoForm, setReuniaoForm] = useState({
     titulo: '',
-    inicio: '2027-01-26',
-    diaSemana: 'Ter',
+    inicio: addDaysIso(today, 2),
     turno: 'tarde',
     duracao: '60 min',
     localOuLink: 'Sala Leviatã — EST/UEA',
@@ -117,8 +155,20 @@ export function CalendarView({
     descricao: ''
   });
 
-  const [editMeeting, setEditMeeting] = useState({
+  const [editEventForm, setEditEventForm] = useState({
+    titulo: '',
+    tipo: 'reuniao',
     inicio: '',
+    fim: '',
+    visibilidade: 'setor',
+    descricao: ''
+  });
+
+  const [editMeeting, setEditMeeting] = useState({
+    titulo: '',
+    descricao: '',
+    inicio: '',
+    turno: 'tarde',
     horario: '',
     duracao: '',
     localOuLink: '',
@@ -126,29 +176,84 @@ export function CalendarView({
   });
 
   useEffect(() => {
+    const [hy, hm] = today.split('-').map(Number);
+    if (hy && hm) {
+      setYear(hy);
+      setMonthIndex(hm - 1);
+    }
+    setExcForm((prev) => ({ ...prev, data: addDaysIso(today, 2) }));
+    setForm((prev) => ({ ...prev, inicio: today, fim: today }));
+    setDiaSelecionadoIso(today);
+    setReuniaoForm((prev) => ({ ...prev, inicio: addDaysIso(today, 2) }));
+  }, [today]);
+
+  useEffect(() => {
     setReuniaoForm((prev) => ({
       ...prev,
-      participantes: membrosSetor.map((m) => m.id)
+      participantes: isCapitao(currentUser) ? [] : membrosSetor.map((m) => m.id)
     }));
+    setIncluirOutrosSetores(isCapitao(currentUser));
   }, [currentUser.id, membrosSetor.length]);
 
   useEffect(() => {
     if (initialEventId) setEventoSelecionadoId(initialEventId);
   }, [initialEventId]);
 
+  const eventosCalendario = useMemo(() => {
+    const base = (visiveis.eventos || []).filter(
+      (e) => e.tipo !== 'aniversario' && e.tipo !== 'prazo'
+    );
+    const aniversarios = gerarEventosAniversario(membros, year);
+    const prazos = mostrarPrazos
+      ? (visiveis.atividades || [])
+          .filter((at) => Boolean(at.prazo))
+          .map((at) => ({
+            id: `prazo-${at.id}`,
+            tipo: 'prazo',
+            titulo: `${at.codigo} · ${at.titulo}`,
+            inicio: at.prazo,
+            fim: at.prazo,
+            setorId: at.setorId,
+            subsetor: at.subsetor || '',
+            visibilidade: at.visibilidade || 'setor',
+            descricao: at.descricao || '',
+            atividadeId: at.id,
+            atividadeCodigo: at.codigo,
+            atividadeStatus: at.status,
+            atividadeResponsavel: at.responsavel || 'A definir',
+            caminhoCritico: Boolean(at.caminhoCritico),
+            concluida: at.status === 'concluida',
+            atrasada: Boolean(at.prazo < today && at.status !== 'concluida')
+          }))
+      : [];
+    return [...base, ...aniversarios, ...prazos].sort((a, b) => a.inicio.localeCompare(b.inicio));
+  }, [visiveis.eventos, visiveis.atividades, membros, year, mostrarPrazos, today]);
+
   const eventoAtual = eventoSelecionadoId
-    ? visiveis.eventos.find((e) => e.id === eventoSelecionadoId) || null
+    ? eventosCalendario.find((e) => e.id === eventoSelecionadoId) || null
     : null;
 
   useEffect(() => {
     if (eventoAtual) {
       setEditMeeting({
+        titulo: eventoAtual.titulo || '',
+        descricao: eventoAtual.descricao || '',
         inicio: eventoAtual.inicio || '',
+        turno: eventoAtual.turno || 'tarde',
         horario: eventoAtual.horario || '',
         duracao: eventoAtual.duracao || '60 min',
         localOuLink: eventoAtual.localOuLink || '',
         ataId: eventoAtual.ataId || ''
       });
+      setEditEventForm({
+        titulo: eventoAtual.titulo || '',
+        tipo: eventoAtual.tipo || 'reuniao',
+        inicio: eventoAtual.inicio || '',
+        fim: eventoAtual.fim || eventoAtual.inicio || '',
+        visibilidade: eventoAtual.visibilidade || 'setor',
+        descricao: eventoAtual.descricao || ''
+      });
+      setConfirmDeleteEv(false);
     }
   }, [eventoAtual?.id]);
 
@@ -164,6 +269,9 @@ export function CalendarView({
     }
     setMonthIndex(nextMonth);
     setYear(nextYear);
+    setDiaSelecionadoIso(today.startsWith(isoOf(nextYear, nextMonth, 1).slice(0, 7))
+      ? today
+      : isoOf(nextYear, nextMonth, 1));
   }
 
   const totalDays = getDaysInMonth(year, monthIndex);
@@ -179,7 +287,7 @@ export function CalendarView({
   );
 
   function eventosNoDia(iso) {
-    return visiveis.eventos.filter((e) => !e.cancelada && e.inicio <= iso && iso <= e.fim);
+    return eventosCalendario.filter((e) => !e.cancelada && e.inicio <= iso && iso <= (e.fim || e.inicio));
   }
 
   function diaTemConflito(iso) {
@@ -187,15 +295,16 @@ export function CalendarView({
     return doDia.some((e) => e.tipo === 'teste') && doDia.some((e) => e.tipo === 'academico');
   }
 
-  function handleSubmit(e) {
+  async function handleSubmit(e) {
     e.preventDefault();
     if (!form.titulo.trim() || !form.inicio) return;
-    onCreateEvent({ ...form, fim: form.fim || form.inicio });
+    const ok = await onCreateEvent({ ...form, fim: form.fim || form.inicio });
+    if (!ok) return;
     setForm({
       titulo: '',
       tipo: 'reuniao',
-      inicio: isoOf(year, monthIndex, 28),
-      fim: isoOf(year, monthIndex, 28),
+      inicio: isoOf(year, monthIndex, Math.min(28, totalDays)),
+      fim: isoOf(year, monthIndex, Math.min(28, totalDays)),
       visibilidade: 'setor',
       descricao: ''
     });
@@ -214,42 +323,61 @@ export function CalendarView({
     });
   }
 
-  function handleReuniaoSubmit(e) {
+  async function handleReuniaoSubmit(e) {
     e.preventDefault();
     if (!reuniaoForm.titulo.trim()) return;
+    const diaDerivado = getWeekdayLabel(reuniaoForm.inicio);
     const turnoLabel =
       TURNOS_SEMANA.find((t) => t.id === reuniaoForm.turno)?.label || reuniaoForm.turno;
-    onScheduleMeeting({
+    const ok = await onScheduleMeeting({
       titulo: reuniaoForm.titulo,
       inicio: reuniaoForm.inicio,
-      horario: `${reuniaoForm.diaSemana} · ${turnoLabel}`,
+      turno: reuniaoForm.turno,
+      horario: `${diaDerivado} · ${turnoLabel}`,
       duracao: reuniaoForm.duracao,
       localOuLink: reuniaoForm.localOuLink,
       visibilidade: reuniaoForm.visibilidade,
       participantes: reuniaoForm.participantes,
       descricao: reuniaoForm.descricao
     });
+    if (!ok) return;
     setReuniaoForm({
       titulo: '',
-      inicio: '2027-01-26',
-      diaSemana: 'Ter',
+      inicio: addDaysIso(today, 2),
       turno: 'tarde',
       duracao: '60 min',
       localOuLink: 'Sala Leviatã — EST/UEA',
       visibilidade: 'setor',
-      participantes: membrosSetor.map((m) => m.id),
+      participantes: isCapitao(currentUser) ? [] : membrosSetor.map((m) => m.id),
       descricao: ''
     });
+    setIncluirOutrosSetores(isCapitao(currentUser));
     setModalReuniao(false);
   }
 
-  // Comparação de disponibilidade para a reunião (considera exceção da data escolhida)
-  const slotReuniaoKey = `${reuniaoForm.diaSemana}|${reuniaoForm.turno}`;
+  // Comparação de disponibilidade: 1) reuniões já marcadas, 2) exceções da data, 3) grade semanal
+  const diaDerivadoReuniao = getWeekdayLabel(reuniaoForm.inicio);
+  const fimDeSemana = diaDerivadoReuniao === 'Sáb' || diaDerivadoReuniao === 'Dom';
+  const slotReuniaoKey = `${diaDerivadoReuniao}|${reuniaoForm.turno}`;
+  const conflitosReuniao = [];
   const ocupados = [];
   const naoInformados = [];
   for (const pid of reuniaoForm.participantes) {
     const pessoa = membros.find((m) => m.id === pid);
     if (!pessoa) continue;
+    const reuniaoConflito = (state.eventos || []).find(
+      (ev) =>
+        !ev.cancelada &&
+        ev.tipo === 'reuniao' &&
+        ev.inicio === reuniaoForm.inicio &&
+        (!ev.turno || ev.turno === reuniaoForm.turno) &&
+        Array.isArray(ev.participantes) &&
+        ev.participantes.includes(pid)
+    );
+    if (reuniaoConflito) {
+      conflitosReuniao.push(`${pessoa.nome} (${reuniaoConflito.titulo})`);
+      continue;
+    }
     const exc = (state.excecoesDisponibilidade || []).find(
       (e) => e.usuarioId === pid && e.data === reuniaoForm.inicio
     );
@@ -273,17 +401,17 @@ export function CalendarView({
             Calendário
           </h1>
           <p className="mt-1 text-sm text-slate-500">
-            Reuniões, testes, disponibilidade semanal e datas acadêmicas da UEA.
+            {onCreateEvent ? 'Reuniões, prazos, testes e datas acadêmicas.' : 'Prazos das atividades registradas no portal.'}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
+          {podeGerirDisponibilidade && <div className="inline-flex w-full rounded-lg border border-slate-200 bg-white p-0.5 sm:w-auto">
             <button
               type="button"
               onClick={() => setVisao('mes')}
               className={cn(
-                'rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer',
+                'min-h-11 flex-1 rounded-md px-3 text-xs font-medium cursor-pointer sm:min-h-0 sm:py-1.5',
                 visao === 'mes' ? 'bg-[#024ED7]/10 text-[#024ED7]' : 'text-slate-600 hover:text-slate-900'
               )}
             >
@@ -293,23 +421,33 @@ export function CalendarView({
               type="button"
               onClick={() => setVisao('disponibilidade')}
               className={cn(
-                'rounded-md px-3 py-1.5 text-xs font-medium cursor-pointer',
+                'min-h-11 flex-1 rounded-md px-3 text-xs font-medium cursor-pointer sm:min-h-0 sm:py-1.5',
                 visao === 'disponibilidade' ? 'bg-[#024ED7]/10 text-[#024ED7]' : 'text-slate-600 hover:text-slate-900'
               )}
             >
               Disponibilidade
             </button>
-          </div>
-          {isDiretoria(currentUser) && (
+          </div>}
+          {onScheduleMeeting && (isDiretoria(currentUser) || isCapitao(currentUser)) && (
             <Button variant="accent" onClick={() => setModalReuniao(true)}>
               <Clock className="h-4 w-4" />
               Marcar reunião
             </Button>
           )}
-          <Button variant="primary" onClick={() => setModalNovo(true)}>
+          {onCreateEvent && <Button
+            variant="primary"
+            onClick={() => {
+              setForm((prev) => ({
+                ...prev,
+                inicio: diaSelecionadoIso || today,
+                fim: diaSelecionadoIso || today
+              }));
+              setModalNovo(true);
+            }}
+          >
             <Plus className="h-4 w-4" />
             Evento
-          </Button>
+          </Button>}
         </div>
       </div>
 
@@ -484,7 +622,7 @@ export function CalendarView({
                   return (
                     <div key={m.id} className="rounded-lg border border-slate-200 bg-slate-50/60 p-3">
                       <p className="text-xs font-semibold text-slate-900 mb-2">
-                        {m.nome} <span className="font-normal text-slate-500">· {m.subsetor}</span>
+                        {m.nome} {m.subsetor && <span className="font-normal text-slate-500">· {m.subsetor}</span>}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {DIAS_SEMANA.map((dia) => {
@@ -511,48 +649,98 @@ export function CalendarView({
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-4 gap-5 items-start">
-          <Card className="xl:col-span-3 space-y-4">
-            <div className="flex items-center justify-between">
-              <h2 className="text-base font-semibold text-slate-900">
+          <Card className="min-w-0 xl:col-span-3 space-y-4 max-sm:p-3">
+            <div className="flex items-center justify-between gap-2">
+              <h2 aria-live="polite" className="text-sm font-semibold text-slate-900 sm:text-base">
                 {MESES[monthIndex]} {year}
               </h2>
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  aria-pressed={mostrarPrazos}
+                  onClick={() => setMostrarPrazos((v) => !v)}
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors sm:min-h-8',
+                    mostrarPrazos
+                      ? 'border-violet-200 bg-violet-50 text-violet-700'
+                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                  )}
+                >
+                  <Flag className="h-3.5 w-3.5" />
+                  Prazos
+                </button>
+                <button
+                  type="button"
                   onClick={() => navMonth(-1)}
                   aria-label="Mês anterior"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="grid size-11 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer sm:size-8"
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
                 <button
                   type="button"
                   onClick={() => {
-                    setYear(2027);
-                    setMonthIndex(0);
+                    const [hy, hm] = today.split('-').map(Number);
+                    setYear(hy || 2027);
+                    setMonthIndex((hm || 1) - 1);
+                    setDiaSelecionadoIso(today);
                   }}
-                  className="rounded-lg border border-slate-200 px-2.5 py-1 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="min-h-11 rounded-lg border border-slate-200 px-2.5 text-xs font-medium text-slate-600 hover:bg-slate-50 cursor-pointer sm:min-h-8"
                 >
-                  Jan 2027
+                  Hoje
                 </button>
                 <button
                   type="button"
                   onClick={() => navMonth(1)}
                   aria-label="Próximo mês"
-                  className="rounded-lg border border-slate-200 p-1.5 text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="grid size-11 place-items-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer sm:size-8"
                 >
                   <ChevronRight className="h-4 w-4" />
                 </button>
               </div>
             </div>
 
-            <div className="grid grid-cols-7 gap-2 text-center text-[11px] font-semibold text-slate-400">
-              {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((dia) => (
+            <div className="grid grid-cols-7 gap-0.5 text-center text-[11px] font-semibold text-slate-500 sm:gap-2">
+              {WEEKDAY_LABELS.map((dia) => (
                 <span key={dia}>{dia}</span>
               ))}
             </div>
 
-            <div className="grid grid-cols-7 gap-2">
+            <div className="grid grid-cols-7 gap-0.5 sm:hidden">
+              {cells.map((day, idx) => {
+                if (!day) return <div key={`empty-${idx}`} />;
+                const iso = isoOf(year, monthIndex, day);
+                const eventos = eventosNoDia(iso);
+                const conflito = diaTemConflito(iso);
+                const selecionado = diaSelecionadoIso === iso;
+                return (
+                  <button
+                    key={iso}
+                    type="button"
+                    aria-current={iso === today ? 'date' : undefined}
+                    aria-pressed={selecionado}
+                    aria-label={`${formatDateFull(iso)}, ${eventos.length} evento(s)${conflito ? ', conflito com o calendário acadêmico' : ''}`}
+                    onClick={() => setDiaSelecionadoIso(iso)}
+                    className={cn(
+                      'flex min-h-11 flex-col items-center justify-center gap-1 rounded-lg border text-sm font-semibold transition-colors motion-reduce:transition-none cursor-pointer',
+                      selecionado ? 'border-[#024ED7] bg-[#024ED7] text-white'
+                        : iso === today ? 'border-[#024ED7]/35 bg-blue-50 text-[#024ED7]'
+                        : conflito ? 'border-orange-200 bg-orange-50 text-orange-800'
+                        : 'border-transparent text-slate-700 hover:bg-slate-50'
+                    )}
+                  >
+                    {day}
+                    <span aria-hidden="true" className="flex h-2 items-center">
+                      {conflito ? <AlertTriangle className="size-3" /> : eventos.length > 0 && (
+                        <span className={cn('size-1.5 rounded-full', selecionado ? 'bg-white' : 'bg-[#024ED7]')} />
+                      )}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="hidden grid-cols-7 gap-2 sm:grid">
               {cells.map((day, idx) => {
                 if (!day) return <div key={`empty-${idx}`} className="h-20 sm:h-24" />;
                 const iso = isoOf(year, monthIndex, day);
@@ -588,14 +776,30 @@ export function CalendarView({
                             ev.tipo === 'academico' && 'bg-orange-100 text-[#C2410C]',
                             ev.tipo === 'teste' && 'bg-sky-100 text-sky-800',
                             ev.tipo === 'reuniao' && 'bg-blue-100 text-[#024ED7]',
-                            ev.tipo === 'entrega' && 'bg-emerald-100 text-emerald-800'
+                            ev.tipo === 'entrega' && 'bg-emerald-100 text-emerald-800',
+                            ev.tipo === 'aniversario' && 'bg-pink-100 text-pink-800',
+                            ev.tipo === 'prazo' && ev.atrasada && 'bg-rose-100 text-rose-800',
+                            ev.tipo === 'prazo' && !ev.atrasada && ev.concluida && 'bg-emerald-50 text-emerald-700 line-through opacity-75',
+                            ev.tipo === 'prazo' && !ev.atrasada && !ev.concluida && 'bg-violet-100 text-violet-800'
                           )}
                         >
+                          {ev.tipo === 'aniversario' && (
+                            <Cake className="h-2.5 w-2.5 inline mr-1 shrink-0 -mt-0.5" />
+                          )}
+                          {ev.tipo === 'prazo' && (
+                            <Flag className="h-2.5 w-2.5 inline mr-1 shrink-0 -mt-0.5" />
+                          )}
                           {ev.titulo}
                         </button>
                       ))}
                       {doDia.length > 2 && (
-                        <span className="text-[10px] text-slate-400">+{doDia.length - 2}</span>
+                        <button
+                          type="button"
+                          onClick={() => setDiaModalIso(iso)}
+                          className="text-[10px] font-medium text-[#024ED7] hover:underline cursor-pointer"
+                        >
+                          +{doDia.length - 2} ver todos
+                        </button>
                       )}
                     </div>
                   </div>
@@ -604,13 +808,25 @@ export function CalendarView({
             </div>
           </Card>
 
-          <Card>
+          <Card className="min-w-0 max-sm:p-3">
             <div className="flex items-center gap-2 mb-4">
               <CalendarDays className="h-4 w-4 text-[#024ED7]" />
-              <h2 className="text-sm font-semibold text-slate-900">Eventos visíveis</h2>
+              <h2 className="hidden text-sm font-semibold text-slate-900 sm:block">Eventos visíveis</h2>
+              <h2 aria-live="polite" className="text-sm font-semibold text-slate-900 sm:hidden">
+                {getWeekdayLabel(diaSelecionadoIso)} · {formatDateFull(diaSelecionadoIso)}
+              </h2>
             </div>
-            <div className="space-y-3">
-              {visiveis.eventos.map((ev) => {
+            <div
+              key={diaSelecionadoIso}
+              role="region"
+              aria-label="Lista de eventos"
+              tabIndex={0}
+              className="max-h-[min(45dvh,22rem)] space-y-3 overflow-y-auto px-0.5 pr-2 pb-0.5 [scrollbar-gutter:stable] sm:max-h-[min(60dvh,38rem)]"
+            >
+              {!eventosCalendario.some((e) => e.inicio <= diaSelecionadoIso && diaSelecionadoIso <= (e.fim || e.inicio)) && (
+                <p className="text-sm text-slate-500 sm:hidden">Nenhum evento neste dia.</p>
+              )}
+              {eventosCalendario.map((ev) => {
                 const meta = TIPO_META[ev.tipo] || TIPO_META.reuniao;
                 return (
                   <button
@@ -619,18 +835,50 @@ export function CalendarView({
                     onClick={() => setEventoSelecionadoId(ev.id)}
                     className={cn(
                       'w-full text-left rounded-lg border border-slate-200/80 bg-slate-50/70 p-3 space-y-1.5 hover:border-[#024ED7]/40 transition-colors cursor-pointer',
+                      (ev.inicio > diaSelecionadoIso || diaSelecionadoIso > (ev.fim || ev.inicio)) && 'hidden sm:block',
                       ev.cancelada && 'opacity-55 line-through'
                     )}
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <Badge tone={ev.cancelada ? 'neutral' : meta.tone}>
-                        {ev.cancelada ? 'Cancelada' : meta.label}
+                      <Badge
+                        tone={
+                          ev.cancelada
+                            ? 'neutral'
+                            : ev.tipo === 'prazo'
+                              ? ev.atrasada
+                                ? 'rose'
+                                : ev.concluida
+                                  ? 'emerald'
+                                  : 'violet'
+                              : meta.tone
+                        }
+                      >
+                        {!ev.cancelada && ev.tipo === 'aniversario' && (
+                          <Cake className="h-3 w-3" />
+                        )}
+                        {!ev.cancelada && ev.tipo === 'prazo' && (
+                          <Flag className="h-3 w-3" />
+                        )}
+                        {ev.cancelada
+                          ? 'Cancelada'
+                          : ev.tipo === 'prazo'
+                            ? ev.atrasada
+                              ? 'Prazo atrasado'
+                              : ev.concluida
+                                ? 'Atividade concluída'
+                                : meta.label
+                            : meta.label}
                       </Badge>
                       <span className="font-mono-tech text-[10px] text-slate-500">
                         {formatDateShort(ev.inicio)}
                       </span>
                     </div>
                     <p className="text-sm font-medium text-slate-900">{ev.titulo}</p>
+                    {ev.tipo === 'prazo' && ev.atividadeResponsavel && (
+                      <p className="text-[11px] text-slate-500 truncate">
+                        Resp.: {ev.atividadeResponsavel}
+                      </p>
+                    )}
                     {ev.horario && (
                       <p className="font-mono-tech text-[10px] text-slate-500">
                         {ev.horario} {ev.duracao ? `· ${ev.duracao}` : ''}
@@ -676,6 +924,59 @@ export function CalendarView({
         {eventoAtual && (
           <div className="space-y-4">
             {eventoAtual.cancelada && <Badge tone="orange">Reunião cancelada</Badge>}
+            {eventoAtual.tipo === 'aniversario' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone="pink">
+                  <Cake className="h-3 w-3" />
+                  Aniversário
+                </Badge>
+                <span className="text-[11px] text-slate-500">
+                  Gerado automaticamente a partir do cadastro de membros.
+                </span>
+              </div>
+            )}
+            {eventoAtual.tipo === 'prazo' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center gap-2">
+                  <Badge tone={eventoAtual.atrasada ? 'rose' : eventoAtual.concluida ? 'emerald' : 'violet'}>
+                    <Flag className="h-3 w-3" />
+                    {eventoAtual.atrasada
+                      ? 'Prazo atrasado'
+                      : eventoAtual.concluida
+                        ? 'Concluída'
+                        : 'Prazo de atividade'}
+                  </Badge>
+                  {STATUS_ATIVIDADE_LABEL[eventoAtual.atividadeStatus] && (
+                    <Badge tone="neutral">
+                      {STATUS_ATIVIDADE_LABEL[eventoAtual.atividadeStatus]}
+                    </Badge>
+                  )}
+                  {eventoAtual.caminhoCritico && (
+                    <Badge tone="rose">Caminho crítico</Badge>
+                  )}
+                </div>
+                <p className="text-xs text-slate-600">
+                  <strong>Responsável:</strong> {eventoAtual.atividadeResponsavel}
+                  {eventoAtual.subsetor ? ` · Subsetor: ${eventoAtual.subsetor}` : ' · Geral do setor'}
+                </p>
+                {onNavigate && eventoAtual.atividadeId && (
+                  <div>
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={() => {
+                        const atId = eventoAtual.atividadeId;
+                        setEventoSelecionadoId(null);
+                        onClearInitialEvent?.();
+                        onNavigate('atividades', atId);
+                      }}
+                    >
+                      Abrir atividade
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
             {eventoAtual.localOuLink && (
               <p className="inline-flex items-center gap-1.5 text-xs text-slate-600">
                 <MapPin className="h-3.5 w-3.5 text-[#024ED7]" />
@@ -685,6 +986,22 @@ export function CalendarView({
             <p className="text-sm text-slate-600 leading-relaxed">
               {eventoAtual.descricao || 'Sem observações adicionais.'}
             </p>
+            {eventoAtual.ataId && onNavigate && (
+              <div>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => {
+                    const aid = eventoAtual.ataId;
+                    setEventoSelecionadoId(null);
+                    onNavigate('atas', aid);
+                  }}
+                >
+                  <FileText className="h-3.5 w-3.5" />
+                  Abrir ata vinculada
+                </Button>
+              </div>
+            )}
 
             {/* RSVP para convidados */}
             {eventoAtual.tipo === 'reuniao' && !eventoAtual.cancelada && (
@@ -729,22 +1046,37 @@ export function CalendarView({
               </div>
             )}
 
-            {/* Gerenciar reunião (Líder/Gerente do setor) */}
+            {/* Gerenciar reunião (Líder/Gerente do setor ou Capitão) */}
             {eventoAtual.tipo === 'reuniao' &&
-              isDiretoria(currentUser) &&
-              eventoAtual.setorId === currentUser.setorId &&
+              (isDiretoria(currentUser) || isCapitao(currentUser)) &&
+              (isCapitao(currentUser) || eventoAtual.setorId === currentUser.setorId) &&
               !eventoAtual.cancelada && (
                 <form
-                  onSubmit={(e) => {
+                  onSubmit={async (e) => {
                     e.preventDefault();
-                    onUpdateMeeting?.(eventoAtual.id, editMeeting);
+                    const dia = getWeekdayLabel(editMeeting.inicio);
+                    const turnoLabel =
+                      TURNOS_SEMANA.find((t) => t.id === editMeeting.turno)?.label || editMeeting.turno;
+                    await onUpdateMeeting?.(eventoAtual.id, {
+                      ...editMeeting,
+                      horario: `${dia} · ${turnoLabel}`
+                    });
                   }}
                   className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-3.5 space-y-3"
                 >
                   <p className="text-xs font-semibold text-slate-800">
-                    Remarcar ou vincular ata
+                    Editar, remarcar ou vincular ata
                   </p>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className={LABEL_CLASS}>Título</label>
+                    <input
+                      required
+                      className={INPUT_CLASS}
+                      value={editMeeting.titulo}
+                      onChange={(e) => setEditMeeting({ ...editMeeting, titulo: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                     <div>
                       <label className={LABEL_CLASS}>Nova data</label>
                       <input
@@ -753,6 +1085,18 @@ export function CalendarView({
                         value={editMeeting.inicio}
                         onChange={(e) => setEditMeeting({ ...editMeeting, inicio: e.target.value })}
                       />
+                    </div>
+                    <div>
+                      <label className={LABEL_CLASS}>Turno</label>
+                      <select
+                        className={INPUT_CLASS}
+                        value={editMeeting.turno}
+                        onChange={(e) => setEditMeeting({ ...editMeeting, turno: e.target.value })}
+                      >
+                        {TURNOS_SEMANA.map((t) => (
+                          <option key={t.id} value={t.id}>{t.label}</option>
+                        ))}
+                      </select>
                     </div>
                     <div>
                       <label className={LABEL_CLASS}>Duração</label>
@@ -772,6 +1116,15 @@ export function CalendarView({
                     />
                   </div>
                   <div>
+                    <label className={LABEL_CLASS}>Descrição</label>
+                    <textarea
+                      rows={2}
+                      className={INPUT_CLASS}
+                      value={editMeeting.descricao}
+                      onChange={(e) => setEditMeeting({ ...editMeeting, descricao: e.target.value })}
+                    />
+                  </div>
+                  <div>
                     <label className={LABEL_CLASS}>Ata vinculada (opcional)</label>
                     <select
                       className={INPUT_CLASS}
@@ -787,18 +1140,166 @@ export function CalendarView({
                     </select>
                   </div>
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      disabled={isBusy}
-                      className="text-red-600 hover:bg-red-50 hover:text-red-700"
-                      onClick={() => onUpdateMeeting?.(eventoAtual.id, { cancelada: true })}
-                    >
-                      Cancelar reunião
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        disabled={isBusy}
+                        className="text-orange-700 hover:bg-orange-50"
+                        onClick={() => onUpdateMeeting?.(eventoAtual.id, { cancelada: true })}
+                      >
+                        Cancelar reunião
+                      </Button>
+                      {onDeleteEvent && (
+                        confirmDeleteEv ? (
+                          <>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              disabled={isBusy}
+                              className="text-red-600 hover:bg-red-50"
+                              onClick={async () => {
+                                const ok = await onDeleteEvent(eventoAtual.id);
+                                if (!ok) return;
+                                setEventoSelecionadoId(null);
+                                setConfirmDeleteEv(false);
+                                onClearInitialEvent?.();
+                              }}
+                            >
+                              Confirmar exclusão
+                            </Button>
+                            <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDeleteEv(false)}>
+                              Voltar
+                            </Button>
+                          </>
+                        ) : (
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            className="text-red-600 hover:bg-red-50"
+                            onClick={() => setConfirmDeleteEv(true)}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            Excluir
+                          </Button>
+                        )
+                      )}
+                    </div>
                     <Button type="submit" variant="primary" size="sm" disabled={isBusy}>
                       Salvar ajustes
                     </Button>
+                  </div>
+                </form>
+              )}
+
+            {/* Editar / Excluir evento comum (não reunião e não aniversário) */}
+            {eventoAtual.tipo !== 'reuniao' &&
+              eventoAtual.tipo !== 'aniversario' &&
+              eventoAtual.tipo !== 'prazo' &&
+              (isCapitao(currentUser) ||
+                eventoAtual.setorId === currentUser.setorId ||
+                (eventoAtual.visibilidade === 'equipe' && isDiretoria(currentUser))) &&
+              (onEditEvent || onDeleteEvent) && (
+                <form
+                  onSubmit={async (e) => {
+                    e.preventDefault();
+                    await onEditEvent?.(eventoAtual.id, editEventForm);
+                  }}
+                  className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5"
+                >
+                  <p className="text-xs font-semibold text-slate-800">Editar / excluir evento</p>
+                  <input
+                    required
+                    className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                    value={editEventForm.titulo}
+                    onChange={(e) => setEditEventForm({ ...editEventForm, titulo: e.target.value })}
+                  />
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <input
+                      type="date"
+                      required
+                      className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                      value={editEventForm.inicio}
+                      onChange={(e) => setEditEventForm({ ...editEventForm, inicio: e.target.value })}
+                    />
+                    <input
+                      type="date"
+                      className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                      value={editEventForm.fim}
+                      onChange={(e) => setEditEventForm({ ...editEventForm, fim: e.target.value })}
+                    />
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <select
+                      className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                      value={editEventForm.tipo}
+                      onChange={(e) => setEditEventForm({ ...editEventForm, tipo: e.target.value })}
+                    >
+                      <option value="reuniao">Reunião</option>
+                      <option value="teste">Teste Poraquê</option>
+                      <option value="entrega">Entrega</option>
+                      <option value="academico">UEA / Acadêmico</option>
+                    </select>
+                    <select
+                      className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                      value={editEventForm.visibilidade}
+                      onChange={(e) => setEditEventForm({ ...editEventForm, visibilidade: e.target.value })}
+                    >
+                      <option value="setor">Compartilhado no setor</option>
+                      <option value="subsetor">Exclusivo do subsetor</option>
+                      <option value="equipe">Toda a equipe</option>
+                    </select>
+                  </div>
+                  <textarea
+                    rows={2}
+                    placeholder="Descrição..."
+                    className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                    value={editEventForm.descricao}
+                    onChange={(e) => setEditEventForm({ ...editEventForm, descricao: e.target.value })}
+                  />
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    {onDeleteEvent ? (
+                      confirmDeleteEv ? (
+                        <div className="flex items-center gap-1.5">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="sm"
+                            disabled={isBusy}
+                            className="text-red-600 hover:bg-red-50"
+                            onClick={async () => {
+                              await onDeleteEvent(eventoAtual.id);
+                              setEventoSelecionadoId(null);
+                              setConfirmDeleteEv(false);
+                              onClearInitialEvent?.();
+                            }}
+                          >
+                            Confirmar exclusão
+                          </Button>
+                          <Button type="button" variant="ghost" size="sm" onClick={() => setConfirmDeleteEv(false)}>
+                            Cancelar
+                          </Button>
+                        </div>
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={() => setConfirmDeleteEv(true)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Excluir evento
+                        </Button>
+                      )
+                    ) : <span />}
+                    {onEditEvent && (
+                      <Button type="submit" variant="secondary" size="sm" disabled={isBusy}>
+                        Salvar evento
+                      </Button>
+                    )}
                   </div>
                 </form>
               )}
@@ -824,7 +1325,7 @@ export function CalendarView({
               onChange={(e) => setReuniaoForm({ ...reuniaoForm, titulo: e.target.value })}
             />
           </div>
-          <div className="grid grid-cols-3 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             <div>
               <label className={LABEL_CLASS}>Data</label>
               <input
@@ -834,18 +1335,12 @@ export function CalendarView({
                 value={reuniaoForm.inicio}
                 onChange={(e) => setReuniaoForm({ ...reuniaoForm, inicio: e.target.value })}
               />
-            </div>
-            <div>
-              <label className={LABEL_CLASS}>Dia</label>
-              <select
-                className={INPUT_CLASS}
-                value={reuniaoForm.diaSemana}
-                onChange={(e) => setReuniaoForm({ ...reuniaoForm, diaSemana: e.target.value })}
-              >
-                {DIAS_SEMANA.map((d) => (
-                  <option key={d} value={d}>{d}</option>
-                ))}
-              </select>
+              {diaDerivadoReuniao && (
+                <p className={cn('mt-1 text-[11px]', fimDeSemana ? 'text-[#C2410C]' : 'text-slate-500')}>
+                  Dia da semana: <strong>{diaDerivadoReuniao}</strong>
+                  {fimDeSemana ? ' (fim de semana — fora da grade padrão Seg–Sex)' : ''}
+                </p>
+              )}
             </div>
             <div>
               <label className={LABEL_CLASS}>Turno</label>
@@ -887,9 +1382,22 @@ export function CalendarView({
           </div>
 
           <div>
-            <label className={LABEL_CLASS}>Participantes ({currentUser.setor})</label>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+              <label className={cn(LABEL_CLASS, 'mb-0')}>
+                Participantes ({incluirOutrosSetores ? 'toda a equipe' : currentUser.setor})
+              </label>
+              <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-600 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={incluirOutrosSetores}
+                  onChange={(e) => setIncluirOutrosSetores(e.target.checked)}
+                  className="accent-[#024ED7]"
+                />
+                Incluir outros setores
+              </label>
+            </div>
             <div className="flex flex-wrap gap-2">
-              {membrosSetor.map((m) => {
+              {(incluirOutrosSetores ? membrosAtivosTodos : membrosSetor).map((m) => {
                 const checked = reuniaoForm.participantes.includes(m.id);
                 return (
                   <button
@@ -904,6 +1412,7 @@ export function CalendarView({
                     )}
                   >
                     {m.nome}
+                    {incluirOutrosSetores && m.setorId !== currentUser.setorId ? ` (${m.setor.split(' ')[0]})` : ''}
                   </button>
                 );
               })}
@@ -911,14 +1420,22 @@ export function CalendarView({
           </div>
 
           <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-1.5 text-xs">
-            {ocupados.length === 0 && naoInformados.length === 0 && reuniaoForm.participantes.length > 0 && (
-              <p className="font-medium text-emerald-700">
-                Todos os convidados selecionados estão livres neste horário.
+            {conflitosReuniao.length === 0 &&
+              ocupados.length === 0 &&
+              naoInformados.length === 0 &&
+              reuniaoForm.participantes.length > 0 && (
+                <p className="font-medium text-emerald-700">
+                  Todos os convidados selecionados estão livres neste horário.
+                </p>
+              )}
+            {conflitosReuniao.length > 0 && (
+              <p className="text-red-700">
+                <strong>Conflito com reunião já marcada:</strong> {conflitosReuniao.join(', ')}.
               </p>
             )}
             {ocupados.length > 0 && (
               <p className="text-[#C2410C]">
-                <strong>Conflito:</strong> {ocupados.join(', ')} (ocupado — motivo privado).
+                <strong>Indisponível:</strong> {ocupados.join(', ')} (ocupado — motivo privado).
               </p>
             )}
             {naoInformados.length > 0 && (
@@ -1013,6 +1530,61 @@ export function CalendarView({
             </Button>
           </div>
         </form>
+      </Modal>
+
+      {/* Modal: Todos os eventos do dia (+N) */}
+      <Modal
+        open={Boolean(diaModalIso)}
+        onClose={() => setDiaModalIso(null)}
+        title={diaModalIso ? `Eventos de ${formatDateFull(diaModalIso)}` : ''}
+      >
+        {diaModalIso && (
+          <div className="space-y-2">
+            {eventosNoDia(diaModalIso).map((ev) => {
+              const meta = TIPO_META[ev.tipo] || TIPO_META.reuniao;
+              return (
+                <button
+                  key={ev.id}
+                  type="button"
+                  onClick={() => {
+                    setDiaModalIso(null);
+                    setEventoSelecionadoId(ev.id);
+                  }}
+                  className="w-full text-left rounded-lg border border-slate-200 bg-slate-50/70 p-3 hover:border-[#024ED7]/40 cursor-pointer flex items-center justify-between gap-2"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-slate-900 truncate">{ev.titulo}</p>
+                    {ev.horario && <p className="text-[11px] text-slate-500">{ev.horario}</p>}
+                    {ev.tipo === 'prazo' && ev.atividadeResponsavel && (
+                      <p className="text-[11px] text-slate-500 truncate">
+                        Resp.: {ev.atividadeResponsavel}
+                      </p>
+                    )}
+                  </div>
+                  <Badge
+                    tone={
+                      ev.tipo === 'prazo'
+                        ? ev.atrasada
+                          ? 'rose'
+                          : ev.concluida
+                            ? 'emerald'
+                            : meta.tone
+                        : meta.tone
+                    }
+                  >
+                    {ev.tipo === 'prazo'
+                      ? ev.atrasada
+                        ? 'Prazo atrasado'
+                        : ev.concluida
+                          ? 'Concluída'
+                          : meta.label
+                      : meta.label}
+                  </Badge>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </Modal>
     </div>
   );

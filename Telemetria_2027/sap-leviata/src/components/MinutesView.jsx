@@ -4,52 +4,78 @@ import {
   CheckCircle2,
   FileText,
   Lock,
+  Pencil,
   Plus,
   Printer,
   Search,
   ShieldCheck,
+  Trash2,
   Users
 } from 'lucide-react';
-import { getSetorById } from '../data/mockData';
+import { getSetorById } from '../data/estruturaEquipe';
 import {
+  ataRequerValidacao,
+  hasGlobalAccess,
   podePublicarAta,
   podeValidarAtaCapitao,
-  podeValidarAtaFinanceiro
+  podeValidarAtaFinanceiro,
+  podeVerRegistro
 } from '../lib/permissions';
 import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
-import { cn, formatDateFull } from '../lib/cn';
+import { MemberSelect } from './MemberSelect';
+import { MinutesComposer } from './MinutesComposer';
+import { cn, formatDateFull, getCurrentLocalIso } from '../lib/cn';
 
 export function MinutesView({
   currentUser,
+  membros = [],
+  referenceDate,
   visiveis,
   isBusy = false,
   initialSelectedId = null,
   onSelectRecord,
   onPublishMinutes,
+  onEditAta,
+  onDeleteAta,
+  onRejectAta,
+  onAddEncaminhamento,
   onGenerateCard,
   onValidateAta,
   onNavigate
 }) {
   const [busca, setBusca] = useState('');
   const [selectedId, setSelectedId] = useState(initialSelectedId);
-  const [modalNova, setModalNova] = useState(false);
+  const [composing, setComposing] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [motivoRecusa, setMotivoRecusa] = useState('');
+  const [showRecusa, setShowRecusa] = useState(false);
+  const [showAddEnc, setShowAddEnc] = useState(false);
+  const [modalEdit, setModalEdit] = useState(false);
+  const [editForm, setEditForm] = useState({
+    titulo: '',
+    subsetor: '',
+    visibilidade: 'setor',
+    pauta: '',
+    discussao: '',
+    decisoes: ''
+  });
+  const [encForm, setEncForm] = useState({
+    texto: '',
+    responsavel: '',
+    responsavelId: '',
+    prazo: referenceDate || getCurrentLocalIso()
+  });
+
+  useEffect(() => {
+    setConfirmDelete(false);
+    setShowRecusa(false);
+    setMotivoRecusa('');
+    setShowAddEnc(false);
+  }, [selectedId]);
 
   useEffect(() => {
     if (initialSelectedId) setSelectedId(initialSelectedId);
   }, [initialSelectedId]);
-
-  const setorInfo = getSetorById(currentUser.setorId) || { subsetores: [currentUser.subsetor] };
-
-  const [form, setForm] = useState({
-    titulo: '',
-    subsetor: currentUser.subsetor,
-    visibilidade: 'setor',
-    presentes: currentUser.nome,
-    pauta: '',
-    decisoes: '',
-    encaminhamentoTexto: '',
-    encaminhamentoPrazo: '2027-01-26'
-  });
 
   const q = busca.trim().toLowerCase();
   const atasFiltradas = !q
@@ -61,6 +87,7 @@ export function MinutesView({
           ata.subsetor,
           ata.pauta,
           ata.decisoes,
+          ata.discussao,
           ...ata.encaminhamentos.map((e) => e.texto)
         ]
           .join(' ')
@@ -71,43 +98,26 @@ export function MinutesView({
   const ataAtual =
     atasFiltradas.find((a) => a.id === selectedId) || atasFiltradas[0] || null;
 
-  async function handleSubmit(e) {
-    e.preventDefault();
-    if (!form.titulo.trim()) return;
-    const encaminhamentos = form.encaminhamentoTexto.trim()
-      ? [
-          {
-            texto: form.encaminhamentoTexto.trim(),
-            responsavel: currentUser.nome,
-            prazo: form.encaminhamentoPrazo,
-            subsetor: form.subsetor
-          }
-        ]
-      : [];
-    const createdId = await onPublishMinutes({
-      titulo: form.titulo,
-      subsetor: form.subsetor,
-      visibilidade: form.visibilidade,
-      presentes: form.presentes,
-      pauta: form.pauta,
-      decisoes: form.decisoes,
-      encaminhamentos
-    });
-    if (createdId) {
-      setSelectedId(createdId);
-      onSelectRecord?.(createdId);
-    }
-    setForm({
-      titulo: '',
-      subsetor: currentUser.subsetor,
-      visibilidade: 'setor',
-      presentes: currentUser.nome,
-      pauta: '',
-      decisoes: '',
-      encaminhamentoTexto: '',
-      encaminhamentoPrazo: '2027-01-26'
-    });
-    setModalNova(false);
+  if (composing && podePublicarAta(currentUser)) {
+    return (
+      <MinutesComposer
+        user={currentUser}
+        members={membros}
+        meetings={visiveis.eventos}
+        referenceDate={referenceDate}
+        busy={isBusy}
+        onBack={() => setComposing(false)}
+        onSubmit={async (payload) => {
+          const id = await onPublishMinutes(payload);
+          if (!id) return false;
+          setBusca('');
+          setSelectedId(id);
+          onSelectRecord?.(id);
+          setComposing(false);
+          return true;
+        }}
+      />
+    );
   }
 
   return (
@@ -115,7 +125,7 @@ export function MinutesView({
       <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-medium text-[#024ED7]">
-            {currentUser.setor} › {currentUser.subsetor}
+            {currentUser.setor}{currentUser.subsetor ? ` › ${currentUser.subsetor}` : ''}
           </p>
           <h1 className="mt-1 text-2xl sm:text-3xl font-semibold tracking-tight text-slate-900">
             Reuniões e atas
@@ -123,9 +133,9 @@ export function MinutesView({
         </div>
 
         {podePublicarAta(currentUser) ? (
-          <Button variant="primary" onClick={() => setModalNova(true)}>
+          <Button variant="primary" onClick={() => setComposing(true)}>
             <Plus className="h-4 w-4" />
-            Publicar ata
+            Escrever ata
           </Button>
         ) : (
           <Badge tone="neutral">
@@ -178,6 +188,11 @@ export function MinutesView({
                     {ata.titulo}
                   </p>
                   <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {(podeValidarAtaFinanceiro(currentUser) || podeValidarAtaCapitao(currentUser)) && (
+                      <Badge tone="sky">
+                        {getSetorById(ata.setorId)?.nome || ata.setorId}
+                      </Badge>
+                    )}
                     {ata.visibilidade === 'subsetor' ? (
                       <Badge tone="violet">
                         <Lock className="h-2.5 w-2.5" />
@@ -216,6 +231,11 @@ export function MinutesView({
                     <span className="font-mono-tech text-xs font-medium text-[#024ED7]">
                       {ataAtual.codigo}
                     </span>
+                    {(podeValidarAtaFinanceiro(currentUser) || podeValidarAtaCapitao(currentUser)) && (
+                      <Badge tone="sky">
+                        {getSetorById(ataAtual.setorId)?.nome || ataAtual.setorId}
+                      </Badge>
+                    )}
                     {ataAtual.visibilidade === 'subsetor' ? (
                       <Badge tone="violet">
                         <Lock className="h-3 w-3" />
@@ -230,41 +250,82 @@ export function MinutesView({
                   </div>
                   <h2 className="mt-2 text-xl font-semibold text-slate-900">{ataAtual.titulo}</h2>
                   <p className="mt-1 text-xs text-slate-500">
-                    Registrada em {formatDateFull(ataAtual.data)} por {ataAtual.relator}
+                    Reunião de {formatDateFull(ataAtual.data)} · Ata redigida por {ataAtual.relator}
                   </p>
+                  {(ataAtual.horario || ataAtual.localOuLink) && (
+                    <p className="mt-1 text-xs text-slate-600">{[ataAtual.horario, ataAtual.localOuLink].filter(Boolean).join(' · ')}</p>
+                  )}
                 </div>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  className="no-print"
-                  onClick={() => window.print()}
-                >
-                  <Printer className="h-3.5 w-3.5" />
-                  Imprimir / PDF
-                </Button>
+                <div className="no-print flex flex-wrap items-center gap-2 shrink-0">
+                  {onEditAta &&
+                    (hasGlobalAccess(currentUser) ||
+                      (podePublicarAta(currentUser) && ataAtual.setorId === currentUser.setorId)) &&
+                    !(ataAtual.validacoes?.financeiro && ataAtual.validacoes?.capitao) && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        onClick={() => {
+                          setEditForm({
+                            titulo: ataAtual.titulo || '',
+                            subsetor: ataAtual.subsetor || '',
+                            visibilidade: ataAtual.visibilidade || 'setor',
+                            pauta: ataAtual.pauta || '',
+                            discussao: ataAtual.discussao || '',
+                            decisoes: ataAtual.decisoes || ''
+                          });
+                          setModalEdit(true);
+                        }}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        Editar ata
+                      </Button>
+                    )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => window.print()}
+                  >
+                    <Printer className="h-3.5 w-3.5" />
+                    Imprimir / PDF
+                  </Button>
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {!!ataAtual.presentes?.length && (
+                <div>
+                  <h3 className="text-sm font-semibold">Presentes</h3>
+                  <p className="mt-1 text-sm text-slate-700">{ataAtual.presentes.join(', ')}</p>
+                </div>
+              )}
+              <div className="space-y-3">
                 <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                   <p className="text-xs font-semibold text-slate-500">Pauta</p>
-                  <p className="mt-1.5 text-sm text-slate-800 leading-relaxed">
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-800 leading-relaxed">
                     {ataAtual.pauta || '—'}
                   </p>
                 </div>
+                {ataAtual.discussao && (
+                  <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
+                    <p className="text-xs font-semibold text-slate-500">Anotações da discussão</p>
+                    <p className="mt-1.5 whitespace-pre-wrap text-sm leading-relaxed text-slate-800">{ataAtual.discussao}</p>
+                  </div>
+                )}
                 <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5">
                   <p className="text-xs font-semibold text-slate-500">Decisões</p>
-                  <p className="mt-1.5 text-sm text-slate-800 leading-relaxed">
+                  <p className="mt-1.5 whitespace-pre-wrap text-sm text-slate-800 leading-relaxed">
                     {ataAtual.decisoes || '—'}
                   </p>
                 </div>
               </div>
 
-              {/* Dupla validação obrigatória: Financeiro + Capitão */}
-              {(() => {
+              {ataRequerValidacao(ataAtual) && (() => {
                 const fin = ataAtual.validacoes?.financeiro || null;
                 const cap = ataAtual.validacoes?.capitao || null;
+                const recusa = ataAtual.validacoes?.recusa || null;
                 const total = (fin ? 1 : 0) + (cap ? 1 : 0);
                 const completa = total === 2;
+                const podeRecusar =
+                  (podeValidarAtaFinanceiro(currentUser) || podeValidarAtaCapitao(currentUser)) && !completa;
                 return (
                   <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -272,10 +333,19 @@ export function MinutesView({
                         <ShieldCheck className="h-4 w-4 text-[#024ED7]" />
                         Validação da ata (Financeiro + Capitão)
                       </span>
-                      <Badge tone={completa ? 'emerald' : 'orange'}>
-                        {completa ? 'Validada (2/2)' : `Pendente (${total}/2)`}
-                      </Badge>
+                      <div className="flex items-center gap-2">
+                        {recusa && <Badge tone="orange">Revisão solicitada</Badge>}
+                        <Badge tone={completa ? 'emerald' : 'orange'}>
+                          {completa ? 'Validada (2/2)' : `Pendente (${total}/2)`}
+                        </Badge>
+                      </div>
                     </div>
+
+                    {recusa && (
+                      <div className="rounded-lg border border-orange-200 bg-orange-50 px-3 py-2 text-xs text-[#C2410C]">
+                        <strong>{recusa.por}</strong> ({formatDateFull(recusa.data)}): {recusa.motivo}
+                      </div>
+                    )}
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="rounded-lg border border-slate-100 bg-slate-50 p-2.5 flex items-center justify-between gap-2">
@@ -316,24 +386,138 @@ export function MinutesView({
                         )}
                       </div>
                     </div>
+
+                    {podeRecusar && onRejectAta && (
+                      <div className="no-print pt-1">
+                        {showRecusa ? (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              if (!motivoRecusa.trim()) return;
+                              const ok = await onRejectAta(ataAtual.id, motivoRecusa);
+                              if (!ok) return;
+                              setMotivoRecusa('');
+                              setShowRecusa(false);
+                            }}
+                            className="flex flex-col sm:flex-row gap-2"
+                          >
+                            <input
+                              required
+                              className={cn(INPUT_CLASS, 'py-1.5 text-xs flex-1')}
+                              placeholder="Descreva o ajuste necessário..."
+                              value={motivoRecusa}
+                              onChange={(e) => setMotivoRecusa(e.target.value)}
+                            />
+                            <div className="flex gap-1.5">
+                              <Button type="submit" variant="accent" size="sm" disabled={isBusy}>
+                                Enviar pedido
+                              </Button>
+                              <Button type="button" variant="ghost" size="sm" onClick={() => setShowRecusa(false)}>
+                                Cancelar
+                              </Button>
+                            </div>
+                          </form>
+                        ) : (
+                          <Button variant="ghost" size="sm" onClick={() => setShowRecusa(true)}>
+                            Pedir revisão / recusar
+                          </Button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })()}
 
               <div>
-                <div className="flex items-center justify-between mb-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
                   <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">
                     Encaminhamentos
                   </p>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('atividades')}
-                    className="no-print text-xs font-medium text-[#024ED7] hover:underline inline-flex items-center gap-1 cursor-pointer"
-                  >
-                    Ver quadro
-                    <ArrowRight className="h-3 w-3" />
-                  </button>
+                  <div className="no-print flex items-center gap-3">
+                    {onAddEncaminhamento &&
+                      (hasGlobalAccess(currentUser) ||
+                        (podePublicarAta(currentUser) && ataAtual.setorId === currentUser.setorId)) && (
+                        <button
+                          type="button"
+                          onClick={() => setShowAddEnc((v) => !v)}
+                          className="text-xs font-medium text-[#024ED7] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3" />
+                          Adicionar encaminhamento
+                        </button>
+                      )}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('atividades')}
+                      className="text-xs font-medium text-[#024ED7] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      Ver quadro
+                      <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
+                {showAddEnc && onAddEncaminhamento && (
+                  <form
+                    onSubmit={async (e) => {
+                      e.preventDefault();
+                      if (!encForm.texto.trim()) return;
+                      const ok = await onAddEncaminhamento(ataAtual.id, encForm);
+                      if (!ok) return;
+                      setEncForm({
+                        texto: '',
+                        responsavel: '',
+                        responsavelId: '',
+                        prazo: referenceDate || getCurrentLocalIso()
+                      });
+                      setShowAddEnc(false);
+                    }}
+                    className="no-print mb-3 rounded-lg border border-blue-200 bg-blue-50/40 p-3 space-y-2.5"
+                  >
+                    <input
+                      required
+                      className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                      placeholder="Descrição do encaminhamento..."
+                      value={encForm.texto}
+                      onChange={(e) => setEncForm({ ...encForm, texto: e.target.value })}
+                    />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <div>
+                        <label className={LABEL_CLASS}>Responsável</label>
+                        <MemberSelect
+                          members={membros.filter(
+                            (m) => m.ativo !== false && m.setorId === ataAtual.setorId
+                          )}
+                          value={encForm.responsavel}
+                          onChange={(nome, m) =>
+                            setEncForm((prev) => ({
+                              ...prev,
+                              responsavel: nome,
+                              responsavelId: m?.id || ''
+                            }))
+                          }
+                          placeholder="Membro do setor..."
+                        />
+                      </div>
+                      <div>
+                        <label className={LABEL_CLASS}>Prazo</label>
+                        <input
+                          type="date"
+                          className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                          value={encForm.prazo}
+                          onChange={(e) => setEncForm({ ...encForm, prazo: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    <div className="flex justify-end gap-2">
+                      <Button variant="ghost" size="sm" onClick={() => setShowAddEnc(false)}>
+                        Cancelar
+                      </Button>
+                      <Button type="submit" variant="primary" size="sm" disabled={isBusy}>
+                        Salvar encaminhamento
+                      </Button>
+                    </div>
+                  </form>
+                )}
                 <div className="space-y-2.5">
                   {ataAtual.encaminhamentos.map((enc) => {
                     const atividade = enc.atividadeId
@@ -356,7 +540,7 @@ export function MinutesView({
                             <CheckCircle2 className="h-3 w-3" />
                             {atividade.codigo}
                           </Badge>
-                        ) : (
+                        ) : podeVerRegistro(currentUser, ataAtual) ? (
                           <Button
                             variant="secondary"
                             size="sm"
@@ -366,94 +550,146 @@ export function MinutesView({
                             <Plus className="h-3.5 w-3.5" />
                             Gerar atividade
                           </Button>
+                        ) : (
+                          <Badge tone="neutral">Acesso de validação</Badge>
                         )}
                       </div>
                     );
                   })}
                 </div>
               </div>
+
+              {onDeleteAta &&
+                (hasGlobalAccess(currentUser) ||
+                  (podePublicarAta(currentUser) && ataAtual.setorId === currentUser.setorId)) &&
+                !ataAtual.validacoes?.financeiro &&
+                !ataAtual.validacoes?.capitao &&
+                !(ataAtual.encaminhamentos || []).some((e) => e.atividadeId) && (
+                  <div className="no-print flex justify-end border-t border-slate-100 pt-3">
+                    {confirmDelete ? (
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isBusy}
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={async () => {
+                            await onDeleteAta(ataAtual.id);
+                            setConfirmDelete(false);
+                            setSelectedId(null);
+                          }}
+                        >
+                          Confirmar exclusão da ata
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setConfirmDelete(false)}>
+                          Cancelar
+                        </Button>
+                      </div>
+                    ) : (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="text-red-600 hover:bg-red-50"
+                        onClick={() => setConfirmDelete(true)}
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Excluir ata
+                      </Button>
+                    )}
+                  </div>
+                )}
             </div>
           )}
         </Card>
       </div>
 
       <Modal
-        open={modalNova}
-        onClose={() => setModalNova(false)}
-        title="Publicar ata de reunião"
-        subtitle={`Publicada por ${currentUser.nome} (${currentUser.setor} › ${currentUser.subsetor}).`}
+        open={modalEdit && Boolean(ataAtual)}
+        onClose={() => setModalEdit(false)}
+        title="Editar ata"
+        subtitle={ataAtual ? `${ataAtual.codigo} — ${ataAtual.titulo}` : ''}
       >
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div>
-            <label className={LABEL_CLASS}>Título</label>
-            <input
-              required
-              className={INPUT_CLASS}
-              value={form.titulo}
-              onChange={(e) => setForm({ ...form, titulo: e.target.value })}
-            />
-          </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        {ataAtual && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!editForm.titulo.trim()) return;
+              const ok = await onEditAta?.(ataAtual.id, editForm);
+              if (ok) setModalEdit(false);
+            }}
+            className="space-y-4"
+          >
             <div>
-              <label className={LABEL_CLASS}>Subsetor</label>
-              <select
+              <label className={LABEL_CLASS}>Título</label>
+              <input
+                required
                 className={INPUT_CLASS}
-                value={form.subsetor}
-                onChange={(e) => setForm({ ...form, subsetor: e.target.value })}
-              >
-                {setorInfo.subsetores.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
+                value={editForm.titulo}
+                onChange={(e) => setEditForm({ ...editForm, titulo: e.target.value })}
+              />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className={LABEL_CLASS}>Subsetor</label>
+                <select
+                  className={INPUT_CLASS}
+                  value={editForm.subsetor}
+                  onChange={(e) => setEditForm({ ...editForm, subsetor: e.target.value })}
+                >
+                  {(getSetorById(ataAtual.setorId)?.subsetores || [ataAtual.subsetor]).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className={LABEL_CLASS}>Visibilidade</label>
+                <select
+                  className={INPUT_CLASS}
+                  value={editForm.visibilidade}
+                  onChange={(e) => setEditForm({ ...editForm, visibilidade: e.target.value })}
+                >
+                  <option value="setor">Compartilhada no setor</option>
+                  <option value="subsetor">Exclusiva do subsetor</option>
+                </select>
+              </div>
             </div>
             <div>
-              <label className={LABEL_CLASS}>Visibilidade</label>
-              <select
+              <label className={LABEL_CLASS}>Pauta</label>
+              <textarea
+                rows={2}
                 className={INPUT_CLASS}
-                value={form.visibilidade}
-                onChange={(e) => setForm({ ...form, visibilidade: e.target.value })}
-              >
-                <option value="setor">Compartilhada no setor</option>
-                <option value="subsetor">Exclusiva do subsetor</option>
-              </select>
+                value={editForm.pauta}
+                onChange={(e) => setEditForm({ ...editForm, pauta: e.target.value })}
+              />
             </div>
-          </div>
-          <div>
-            <label className={LABEL_CLASS}>Pauta</label>
-            <textarea
-              rows={2}
-              className={INPUT_CLASS}
-              value={form.pauta}
-              onChange={(e) => setForm({ ...form, pauta: e.target.value })}
-            />
-          </div>
-          <div>
-            <label className={LABEL_CLASS}>Decisões</label>
-            <textarea
-              rows={2}
-              className={INPUT_CLASS}
-              value={form.decisoes}
-              onChange={(e) => setForm({ ...form, decisoes: e.target.value })}
-            />
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 space-y-2">
-            <p className="text-xs font-semibold text-slate-700">Encaminhamento (opcional)</p>
-            <input
-              className={INPUT_CLASS}
-              placeholder="Ex.: Enviar roteiro revisado"
-              value={form.encaminhamentoTexto}
-              onChange={(e) => setForm({ ...form, encaminhamentoTexto: e.target.value })}
-            />
-          </div>
-          <div className="flex justify-end gap-2 pt-2">
-            <Button variant="ghost" onClick={() => setModalNova(false)}>
-              Cancelar
-            </Button>
-            <Button type="submit" variant="primary">
-              Publicar ata
-            </Button>
-          </div>
-        </form>
+            <div>
+              <label className={LABEL_CLASS}>Anotações da discussão</label>
+              <textarea
+                rows={2}
+                className={INPUT_CLASS}
+                value={editForm.discussao}
+                onChange={(e) => setEditForm({ ...editForm, discussao: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className={LABEL_CLASS}>Decisões</label>
+              <textarea
+                rows={2}
+                className={INPUT_CLASS}
+                value={editForm.decisoes}
+                onChange={(e) => setEditForm({ ...editForm, decisoes: e.target.value })}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setModalEdit(false)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={isBusy}>
+                Salvar alterações
+              </Button>
+            </div>
+          </form>
+        )}
       </Modal>
     </div>
   );

@@ -1,9 +1,16 @@
 import React, { useEffect, useState } from 'react';
-import { CalendarDays, Search, UserCheck, UserPlus } from 'lucide-react';
-import { DIAS_SEMANA, getSetorById, TURNOS_SEMANA } from '../data/mockData';
-import { podeGerenciarMembros } from '../lib/permissions';
+import { Cake, CalendarDays, Check, Copy, Link2, Search, Trash2, UserCheck, UserPlus } from 'lucide-react';
+import { DIAS_SEMANA, getSetorById, SETORES_OFICIAIS, TURNOS_SEMANA } from '../data/estruturaEquipe';
+import { hasGlobalAccess, podeGerenciarMembros } from '../lib/permissions';
 import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
 import { cn, formatDateShort } from '../lib/cn';
+
+const STATUS_LABELS = {
+  a_fazer: 'A fazer',
+  em_andamento: 'Em andamento',
+  aguardando_material: 'Aguardando material',
+  concluida: 'Concluída'
+};
 
 const DISP_META = {
   livre: { label: 'Livre', cls: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
@@ -11,33 +18,55 @@ const DISP_META = {
   nao_informado: { label: 'Não informado', cls: 'bg-slate-50 text-slate-400 border-slate-200' }
 };
 
+function formatAniversario(iso) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return '';
+  const [, mm, dd] = iso.split('-');
+  return `${dd}/${mm}`;
+}
+
 export function MembersView({
   currentUser,
   state,
   isBusy = false,
   onCreateMember,
   onUpdateMember,
-  onToggleMemberStatus
+  onDeleteMember,
+  onToggleMemberStatus,
+  onGenerateInvite
 }) {
   const [busca, setBusca] = useState('');
+  const [setorFiltro, setSetorFiltro] = useState('Todos');
   const [subsetorFiltro, setSubsetorFiltro] = useState('Todos');
   const [cargoFiltro, setCargoFiltro] = useState('Todos');
   const [selecionadoId, setSelecionadoId] = useState(null);
   const [modalNovo, setModalNovo] = useState(false);
+  const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [inviteInfo, setInviteInfo] = useState(null);
+  const [copiedInvite, setCopiedInvite] = useState(false);
 
+  const ehCapitao = hasGlobalAccess(currentUser);
   const setorInfo = getSetorById(currentUser.setorId);
-  const subsetores = setorInfo ? setorInfo.subsetores : [];
+  const subsetores = ehCapitao
+    ? (setorFiltro !== 'Todos' ? getSetorById(setorFiltro)?.subsetores || [] : [])
+    : setorInfo
+      ? setorInfo.subsetores
+      : [];
   const podeGerir = podeGerenciarMembros(currentUser);
 
   const [novoForm, setNovoForm] = useState({
     nome: '',
     email: '',
-    subsetor: subsetores[0] || currentUser.subsetor,
+    dataNascimento: '',
+    setorId: ehCapitao ? 'eletrica' : currentUser.setorId,
+    subsetor: ehCapitao ? 'Potência' : (subsetores[0] || currentUser.subsetor),
     cargo: 'Membro'
   });
 
-  const membrosSetor = (state.membros || []).filter((m) => m.setorId === currentUser.setorId);
+  const membrosSetor = (state.membros || []).filter((m) =>
+    ehCapitao ? true : m.setorId === currentUser.setorId
+  );
   const filtrados = membrosSetor.filter((m) => {
+    if (ehCapitao && setorFiltro !== 'Todos' && m.setorId !== setorFiltro) return false;
     if (subsetorFiltro !== 'Todos' && m.subsetor !== subsetorFiltro) return false;
     if (cargoFiltro !== 'Todos' && m.cargo !== cargoFiltro) return false;
     if (busca.trim() && !m.nome.toLowerCase().includes(busca.trim().toLowerCase())) return false;
@@ -45,29 +74,50 @@ export function MembersView({
   });
 
   const ativo = filtrados.find((m) => m.id === selecionadoId) || filtrados[0] || null;
-  const [editVinculo, setEditVinculo] = useState({ subsetor: '', cargo: 'Membro' });
+  const [editVinculo, setEditVinculo] = useState({
+    nome: '',
+    email: '',
+    setorId: '',
+    subsetor: '',
+    cargo: 'Membro',
+    dataNascimento: ''
+  });
 
   useEffect(() => {
     if (ativo) {
-      setEditVinculo({ subsetor: ativo.subsetor, cargo: ativo.cargo });
+      setEditVinculo({
+        nome: ativo.nome || '',
+        email: ativo.email || '',
+        setorId: ativo.setorId || '',
+        subsetor: ativo.subsetor || '',
+        cargo: ativo.cargo || 'Membro',
+        dataNascimento: ativo.dataNascimento || ''
+      });
+      setConfirmDeleteId(null);
     }
-  }, [ativo?.id, ativo?.subsetor, ativo?.cargo]);
+  }, [ativo?.id, ativo?.nome, ativo?.email, ativo?.setorId, ativo?.subsetor, ativo?.cargo, ativo?.dataNascimento]);
 
   const atividadesDoMembro = ativo
-    ? state.atividades.filter(
-        (a) => a.setorId === currentUser.setorId && a.responsavel === ativo.nome
-      )
+    ? state.atividades.filter((a) => {
+        if (a.responsaveisTodos && a.setorId === ativo.setorId) return true;
+        if (Array.isArray(a.responsaveisIds) && a.responsaveisIds.includes(ativo.id)) return true;
+        return a.responsavelId ? a.responsavelId === ativo.id : a.responsavel === ativo.nome;
+      })
     : [];
   const dispMembro = ativo ? state.disponibilidade?.[ativo.id] || {} : {};
 
-  function submitNovo(e) {
+  async function submitNovo(e) {
     e.preventDefault();
     if (!novoForm.nome.trim() || !novoForm.email.trim()) return;
-    onCreateMember?.(novoForm);
+    const ok = await onCreateMember?.(novoForm);
+    if (!ok) return;
+    const resetSetor = ehCapitao ? 'eletrica' : currentUser.setorId;
     setNovoForm({
       nome: '',
       email: '',
-      subsetor: subsetores[0] || currentUser.subsetor,
+      dataNascimento: '',
+      setorId: resetSetor,
+      subsetor: getSetorById(resetSetor)?.subsetores[0] || currentUser.subsetor,
       cargo: 'Membro'
     });
     setModalNovo(false);
@@ -88,7 +138,7 @@ export function MembersView({
           </p>
         </div>
 
-        {podeGerir && (
+        {podeGerir && onCreateMember && (
           <Button variant="primary" onClick={() => setModalNovo(true)}>
             <UserPlus className="h-4 w-4" />
             Cadastrar membro
@@ -107,6 +157,22 @@ export function MembersView({
             onChange={(e) => setBusca(e.target.value)}
           />
         </div>
+
+        {ehCapitao && (
+          <select
+            className={cn(INPUT_CLASS, 'sm:w-52')}
+            value={setorFiltro}
+            onChange={(e) => {
+              setSetorFiltro(e.target.value);
+              setSubsetorFiltro('Todos');
+            }}
+          >
+            <option value="Todos">Todos os setores</option>
+            {SETORES_OFICIAIS.map((s) => (
+              <option key={s.id} value={s.id}>{s.nome}</option>
+            ))}
+          </select>
+        )}
 
         <select
           className={cn(INPUT_CLASS, 'sm:w-56')}
@@ -136,9 +202,11 @@ export function MembersView({
           {filtrados.map((m) => {
             const selected = ativo?.id === m.id;
             const inativo = m.ativo === false;
-            const qtdAt = state.atividades.filter(
-              (a) => a.setorId === currentUser.setorId && a.responsavel === m.nome
-            ).length;
+            const qtdAt = state.atividades.filter((a) => {
+              if (a.responsaveisTodos && a.setorId === m.setorId) return true;
+              if (Array.isArray(a.responsaveisIds) && a.responsaveisIds.includes(m.id)) return true;
+              return a.responsavelId ? a.responsavelId === m.id : a.responsavel === m.nome;
+            }).length;
             return (
               <button
                 key={m.id}
@@ -158,7 +226,7 @@ export function MembersView({
                 <div className="min-w-0 flex-1">
                   <p className="text-sm font-semibold text-slate-900 truncate">{m.nome}</p>
                   <p className="text-xs text-slate-500 truncate">
-                    {m.subsetor} · {m.cargo}
+                    {[m.subsetor, m.cargo].filter(Boolean).join(' · ')}
                   </p>
                 </div>
                 {inativo ? (
@@ -193,28 +261,120 @@ export function MembersView({
                     </div>
                     <p className="text-xs text-slate-500 flex items-center gap-1.5">
                       <UserCheck className="h-3.5 w-3.5 text-[#024ED7]" />
-                      {ativo.setor} › {ativo.subsetor} · {ativo.cargo}
+                      {ativo.setor}{ativo.subsetor ? ` › ${ativo.subsetor}` : ''} · {ativo.cargo}
                     </p>
                     {ativo.email && (
                       <p className="text-[11px] text-slate-400 mt-0.5">{ativo.email}</p>
                     )}
+                    {ativo.dataNascimento && (
+                      <div className="mt-1.5">
+                        <Badge tone="pink">
+                          <Cake className="h-3 w-3" />
+                          Aniversário: {formatAniversario(ativo.dataNascimento)}
+                        </Badge>
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {podeGerir && ativo.id !== currentUser.id && (
-                  <Button
-                    variant={ativo.ativo === false ? 'primary' : 'secondary'}
-                    size="sm"
-                    disabled={isBusy}
-                    onClick={() => onToggleMemberStatus?.(ativo.id, ativo.ativo === false)}
-                  >
-                    {ativo.ativo === false ? 'Reativar conta' : 'Desativar conta'}
-                  </Button>
+                {podeGerir && (onGenerateInvite || onToggleMemberStatus || onDeleteMember) && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {onGenerateInvite && ativo.ativo !== false && (
+                      <Button
+                        variant="secondary"
+                        size="sm"
+                        disabled={isBusy}
+                        onClick={async () => {
+                          setCopiedInvite(false);
+                          const res = await onGenerateInvite(ativo.id);
+                          if (res?.convitePath) {
+                            setInviteInfo({
+                              membroId: ativo.id,
+                              url: `${window.location.origin}${res.convitePath}`,
+                              expiraEm: res.expiraEm
+                            });
+                          }
+                        }}
+                      >
+                        <Link2 className="h-3.5 w-3.5" />
+                        Gerar link de convite (72h)
+                      </Button>
+                    )}
+                    {ativo.id !== currentUser.id && onToggleMemberStatus && (
+                    <Button
+                      variant={ativo.ativo === false ? 'primary' : 'secondary'}
+                      size="sm"
+                      disabled={isBusy}
+                      onClick={() => onToggleMemberStatus?.(ativo.id, ativo.ativo === false)}
+                    >
+                      {ativo.ativo === false ? 'Reativar conta' : 'Desativar conta'}
+                    </Button>
+                    )}
+                    {ativo.id !== currentUser.id && onDeleteMember && (
+                      confirmDeleteId === ativo.id ? (
+                        <>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            disabled={isBusy}
+                            className="text-red-600 hover:bg-red-50"
+                            onClick={async () => {
+                              await onDeleteMember(ativo.id);
+                              setConfirmDeleteId(null);
+                              setSelecionadoId(null);
+                            }}
+                          >
+                            Confirmar exclusão
+                          </Button>
+                          <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteId(null)}>
+                            Cancelar
+                          </Button>
+                        </>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={() => setConfirmDeleteId(ativo.id)}
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Excluir
+                        </Button>
+                      )
+                    )}
+                  </div>
                 )}
               </div>
 
+              {inviteInfo && inviteInfo.membroId === ativo.id && (
+                <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-3 space-y-2 text-xs">
+                  <p className="font-semibold text-emerald-900">
+                    Link único de convite gerado (válido por 72h)
+                  </p>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <input
+                      readOnly
+                      value={inviteInfo.url}
+                      className={cn(INPUT_CLASS, 'bg-white py-1.5 font-mono-tech text-[11px] flex-1')}
+                    />
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        navigator.clipboard?.writeText(inviteInfo.url);
+                        setCopiedInvite(true);
+                      }}
+                    >
+                      {copiedInvite ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                      {copiedInvite ? 'Copiado' : 'Copiar'}
+                    </Button>
+                  </div>
+                </div>
+              )}
+
               {/* Editar vínculo */}
-              {podeGerir && (
+              {podeGerir && onUpdateMember && (
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
@@ -223,17 +383,62 @@ export function MembersView({
                   className="rounded-lg border border-blue-200/70 bg-blue-50/40 p-3.5 space-y-2.5"
                 >
                   <p className="text-xs font-semibold text-slate-800">
-                    Vínculo e cargo (atualiza permissões imediatamente)
+                    Dados e vínculo (atualiza permissões imediatamente)
                   </p>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 items-end">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                    <div>
+                      <label className={LABEL_CLASS}>Nome</label>
+                      <input
+                        required
+                        className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                        value={editVinculo.nome}
+                        onChange={(e) => setEditVinculo({ ...editVinculo, nome: e.target.value })}
+                      />
+                    </div>
+                    <div>
+                      <label className={LABEL_CLASS}>E-mail</label>
+                      <input
+                        type="email"
+                        required
+                        className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                        value={editVinculo.email}
+                        onChange={(e) => setEditVinculo({ ...editVinculo, email: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
+                    {ehCapitao && (
+                      <div>
+                        <label className={LABEL_CLASS}>Setor</label>
+                        <select
+                          disabled={ativo.cargo === 'Capitão' || ativo.cargo === 'Desenvolvedor'}
+                          className={cn(INPUT_CLASS, 'py-1.5 text-xs disabled:opacity-60')}
+                          value={editVinculo.setorId}
+                          onChange={(e) => {
+                            const nextSetor = e.target.value;
+                            const nextSub = getSetorById(nextSetor)?.subsetores[0] || '';
+                            setEditVinculo({ ...editVinculo, setorId: nextSetor, subsetor: nextSub });
+                          }}
+                        >
+                          {ativo.setorId === 'equipe' && (
+                            <option value="equipe">Equipe Leviatã</option>
+                          )}
+                          {SETORES_OFICIAIS.map((s) => (
+                            <option key={s.id} value={s.id}>{s.nome}</option>
+                          ))}
+                        </select>
+                      </div>
+                    )}
                     <div>
                       <label className={LABEL_CLASS}>Subsetor</label>
                       <select
-                        className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                        disabled={ativo.cargo === 'Capitão' || ativo.cargo === 'Desenvolvedor'}
+                        className={cn(INPUT_CLASS, 'py-1.5 text-xs disabled:opacity-60')}
                         value={editVinculo.subsetor}
                         onChange={(e) => setEditVinculo({ ...editVinculo, subsetor: e.target.value })}
                       >
-                        {subsetores.map((s) => (
+                        <option value="">Geral do setor</option>
+                        {(getSetorById(editVinculo.setorId)?.subsetores || [editVinculo.subsetor]).map((s) => (
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
@@ -241,17 +446,35 @@ export function MembersView({
                     <div>
                       <label className={LABEL_CLASS}>Cargo</label>
                       <select
-                        className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                        disabled={ativo.cargo === 'Capitão' || ativo.cargo === 'Desenvolvedor'}
+                        className={cn(INPUT_CLASS, 'py-1.5 text-xs disabled:opacity-60')}
                         value={editVinculo.cargo}
                         onChange={(e) => setEditVinculo({ ...editVinculo, cargo: e.target.value })}
                       >
+                        {ativo.cargo === 'Capitão' && (
+                          <option value="Capitão">Capitão</option>
+                        )}
+                        {ativo.cargo === 'Desenvolvedor' && (
+                          <option value="Desenvolvedor">Desenvolvedor</option>
+                        )}
                         <option value="Membro">Membro</option>
                         <option value="Gerente">Gerente</option>
                         <option value="Líder">Líder</option>
                       </select>
                     </div>
+                    <div>
+                      <label className={LABEL_CLASS}>Data de nascimento</label>
+                      <input
+                        type="date"
+                        className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
+                        value={editVinculo.dataNascimento}
+                        onChange={(e) => setEditVinculo({ ...editVinculo, dataNascimento: e.target.value })}
+                      />
+                    </div>
+                  </div>
+                  <div className="flex justify-end">
                     <Button type="submit" variant="primary" size="sm" disabled={isBusy}>
-                      Atualizar vínculo
+                      Salvar alterações
                     </Button>
                   </div>
                 </form>
@@ -282,7 +505,7 @@ export function MembersView({
                             {formatDateShort(at.prazo)}
                           </span>
                           <Badge tone={at.status === 'aguardando_material' ? 'orange' : at.status === 'concluida' ? 'emerald' : 'royal'}>
-                            {at.status.replace('_', ' ')}
+                            {STATUS_LABELS[at.status] || at.status}
                           </Badge>
                         </div>
                       </div>
@@ -369,6 +592,36 @@ export function MembersView({
               onChange={(e) => setNovoForm({ ...novoForm, email: e.target.value })}
             />
           </div>
+          <div>
+            <label className={LABEL_CLASS}>Data de nascimento (opcional)</label>
+            <input
+              type="date"
+              className={INPUT_CLASS}
+              value={novoForm.dataNascimento}
+              onChange={(e) => setNovoForm({ ...novoForm, dataNascimento: e.target.value })}
+            />
+            <p className="mt-1 text-[11px] text-slate-500">
+              Aparece automaticamente no calendário da equipe.
+            </p>
+          </div>
+          {ehCapitao && (
+            <div>
+              <label className={LABEL_CLASS}>Setor</label>
+              <select
+                className={INPUT_CLASS}
+                value={novoForm.setorId}
+                onChange={(e) => {
+                  const nextSetor = e.target.value;
+                  const nextSub = getSetorById(nextSetor)?.subsetores[0] || '';
+                  setNovoForm({ ...novoForm, setorId: nextSetor, subsetor: nextSub });
+                }}
+              >
+                {SETORES_OFICIAIS.map((s) => (
+                  <option key={s.id} value={s.id}>{s.nome}</option>
+                ))}
+              </select>
+            </div>
+          )}
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={LABEL_CLASS}>Subsetor</label>
@@ -377,7 +630,7 @@ export function MembersView({
                 value={novoForm.subsetor}
                 onChange={(e) => setNovoForm({ ...novoForm, subsetor: e.target.value })}
               >
-                {subsetores.map((s) => (
+                {(getSetorById(novoForm.setorId)?.subsetores || subsetores).map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
               </select>

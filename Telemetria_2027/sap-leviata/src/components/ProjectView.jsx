@@ -8,11 +8,14 @@ import {
   ChevronUp,
   Flag,
   Layers,
-  Link2
+  Link2,
+  Plus,
+  Trash2
 } from 'lucide-react';
+import { SETORES_OFICIAIS } from '../data/estruturaEquipe';
 import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
 import { SharedDeliveryCard } from './SharedDeliveryCard';
-import { formatDateFull, formatDateShort } from '../lib/cn';
+import { addDaysIso, cn, formatDateFull, formatDateShort, getCurrentLocalIso } from '../lib/cn';
 
 function SectorProgress({ setor }) {
   const reduceMotion = useReducedMotion();
@@ -67,6 +70,13 @@ export function ProjectView({
   currentUser,
   isBusy = false,
   onUpdateEtapa,
+  onCreateSharedDelivery,
+  onAddDeliveryStage,
+  onRemoveDeliveryStage,
+  onDeleteSharedDelivery,
+  onUpdateMarco,
+  onCreateMarco,
+  onDeleteMarco,
   onEditActivity,
   onNavigate
 }) {
@@ -74,8 +84,27 @@ export function ProjectView({
   const [prazoModalAt, setPrazoModalAt] = useState(null);
   const [novoPrazo, setNovoPrazo] = useState('');
   const [motivo, setMotivo] = useState('');
+  const [marcoModal, setMarcoModal] = useState(null);
+  const [novaDataMarco, setNovaDataMarco] = useState('');
+  const [modalNovoMarco, setModalNovoMarco] = useState(false);
+  const [confirmDeleteMarcoId, setConfirmDeleteMarcoId] = useState(null);
+  const [modalEntrega, setModalEntrega] = useState(false);
+  const today = state.dataReferencia || getCurrentLocalIso();
+  const [novoMarcoForm, setNovoMarcoForm] = useState({
+    titulo: '',
+    data: addDaysIso(today, 14),
+    responsavel: currentUser.nome,
+    descricao: '',
+    entregaVinculadaId: ''
+  });
+  const [entregaForm, setEntregaForm] = useState({
+    titulo: '',
+    resumo: '',
+    setoresEnvolvidos: ['mecanica-naval', 'eletrica'],
+    requisitos: ''
+  });
 
-  const caixaEletrica = state.entregasCompartilhadas[0];
+  const entregas = state.entregasCompartilhadas || [];
   const decisoesDiretoria = state.diretoria.pautas.flatMap((p) =>
     p.encaminhamentos.map((enc) => ({ ...enc, pautaCodigo: p.codigo }))
   );
@@ -96,9 +125,17 @@ export function ProjectView({
 
       {/* Próximos marcos */}
       <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <Flag className="h-4 w-4 text-[#024ED7]" />
-          <h2 className="text-base font-semibold text-slate-900">Próximos marcos</h2>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Flag className="h-4 w-4 text-[#024ED7]" />
+            <h2 className="text-base font-semibold text-slate-900">Próximos marcos</h2>
+          </div>
+          {onCreateMarco && (
+            <Button variant="secondary" size="sm" onClick={() => setModalNovoMarco(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Novo marco
+            </Button>
+          )}
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -132,6 +169,51 @@ export function ProjectView({
                   <h3 className="mt-2 text-base font-semibold text-slate-900">{marco.titulo}</h3>
                   <p className="mt-1 text-xs text-slate-600">{marco.descricao}</p>
                   <p className="mt-2 text-xs text-slate-500">Responsável: {marco.responsavel}</p>
+                </div>
+                <div className="flex flex-col sm:items-end gap-1.5 shrink-0">
+                  {onUpdateMarco && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setMarcoModal(marco);
+                        setNovaDataMarco(marco.data || '');
+                      }}
+                    >
+                      <CalendarClock className="h-3.5 w-3.5" />
+                      Alterar data
+                    </Button>
+                  )}
+                  {onDeleteMarco && (
+                    confirmDeleteMarcoId === marco.id ? (
+                      <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={isBusy}
+                          className="text-red-600 hover:bg-red-50"
+                          onClick={() => {
+                            onDeleteMarco(marco.id);
+                            setConfirmDeleteMarcoId(null);
+                          }}
+                        >
+                          Confirmar
+                        </Button>
+                        <Button variant="ghost" size="sm" onClick={() => setConfirmDeleteMarcoId(null)}>
+                          Cancelar
+                        </Button>
+                      </div>
+                    ) : (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmDeleteMarcoId(marco.id)}
+                        className="inline-flex items-center gap-1 text-[11px] text-slate-400 hover:text-red-600 cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        Excluir marco
+                      </button>
+                    )
+                  )}
                 </div>
               </div>
 
@@ -196,23 +278,47 @@ export function ProjectView({
         </div>
       </div>
 
-      {/* Entrega compartilhada (somente leitura para o Capitão) */}
-      {caixaEletrica && (
-        <div className="space-y-3">
+      {/* Todas as entregas compartilhadas */}
+      <div className="space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Link2 className="h-4 w-4 text-[#024ED7]" />
             <h2 className="text-base font-semibold text-slate-900">
-              Bloqueios e entregas compartilhadas
+              Bloqueios e entregas compartilhadas ({entregas.length})
             </h2>
           </div>
-          <SharedDeliveryCard
-            entrega={caixaEletrica}
-            currentUser={currentUser}
-            onUpdateEtapa={onUpdateEtapa}
-            marcoData="2027-01-20"
-          />
+          {onCreateSharedDelivery && (
+            <Button variant="secondary" size="sm" onClick={() => setModalEntrega(true)}>
+              <Plus className="h-3.5 w-3.5" />
+              Nova entrega compartilhada
+            </Button>
+          )}
         </div>
-      )}
+        {entregas.length === 0 ? (
+          <Card className="py-8 text-center text-xs text-slate-400">
+            Nenhuma entrega compartilhada cadastrada.
+          </Card>
+        ) : (
+          entregas.map((entrega) => {
+            const marcoVinculado = resumoProjeto.marcos.find(
+              (m) => m.entregaVinculadaId === entrega.id
+            );
+            return (
+              <SharedDeliveryCard
+                key={entrega.id}
+                entrega={entrega}
+                currentUser={currentUser}
+                isBusy={isBusy}
+                onUpdateEtapa={onUpdateEtapa}
+                onAddEtapa={onAddDeliveryStage}
+                onRemoveEtapa={onRemoveDeliveryStage}
+                onDeleteEntrega={onDeleteSharedDelivery}
+                marcoData={marcoVinculado?.data || resumoProjeto.marcos[0]?.data}
+              />
+            );
+          })
+        )}
+      </div>
 
       {/* Bloqueios de atividade com ajuste rápido de prazo pelo Capitão */}
       {bloqueadas.length > 0 && (
@@ -305,10 +411,10 @@ export function ProjectView({
       >
         {prazoModalAt && (
           <form
-            onSubmit={(e) => {
+            onSubmit={async (e) => {
               e.preventDefault();
-              onEditActivity?.(prazoModalAt.id, { prazo: novoPrazo, motivo });
-              setPrazoModalAt(null);
+              const ok = await onEditActivity?.(prazoModalAt.id, { prazo: novoPrazo, motivo });
+              if (ok) setPrazoModalAt(null);
             }}
             className="space-y-4"
           >
@@ -342,6 +448,226 @@ export function ProjectView({
             </div>
           </form>
         )}
+      </Modal>
+
+      <Modal
+        open={Boolean(marcoModal)}
+        onClose={() => setMarcoModal(null)}
+        title="Alterar data do marco"
+        subtitle={marcoModal ? marcoModal.titulo : ''}
+      >
+        {marcoModal && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              const ok = await onUpdateMarco?.(marcoModal.id, { data: novaDataMarco });
+              if (ok) setMarcoModal(null);
+            }}
+            className="space-y-4"
+          >
+            <div>
+              <label className={LABEL_CLASS}>Nova data do marco</label>
+              <input
+                type="date"
+                required
+                className={INPUT_CLASS}
+                value={novaDataMarco}
+                onChange={(e) => setNovaDataMarco(e.target.value)}
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button variant="ghost" onClick={() => setMarcoModal(null)}>
+                Cancelar
+              </Button>
+              <Button type="submit" variant="primary" disabled={isBusy}>
+                Salvar data
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
+
+      <Modal
+        open={modalNovoMarco}
+        onClose={() => setModalNovoMarco(false)}
+        title="Novo marco do projeto"
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!novoMarcoForm.titulo.trim() || !novoMarcoForm.data) return;
+            const ok = await onCreateMarco?.(novoMarcoForm);
+            if (!ok) return;
+            setNovoMarcoForm({
+              titulo: '',
+              data: addDaysIso(today, 14),
+              responsavel: currentUser.nome,
+              descricao: '',
+              entregaVinculadaId: ''
+            });
+            setModalNovoMarco(false);
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className={LABEL_CLASS}>Título</label>
+            <input
+              required
+              className={INPUT_CLASS}
+              placeholder="Ex.: Validação de propulsão"
+              value={novoMarcoForm.titulo}
+              onChange={(e) => setNovoMarcoForm({ ...novoMarcoForm, titulo: e.target.value })}
+            />
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className={LABEL_CLASS}>Data</label>
+              <input
+                type="date"
+                required
+                className={INPUT_CLASS}
+                value={novoMarcoForm.data}
+                onChange={(e) => setNovoMarcoForm({ ...novoMarcoForm, data: e.target.value })}
+              />
+            </div>
+            <div>
+              <label className={LABEL_CLASS}>Responsável</label>
+              <input
+                className={INPUT_CLASS}
+                value={novoMarcoForm.responsavel}
+                onChange={(e) => setNovoMarcoForm({ ...novoMarcoForm, responsavel: e.target.value })}
+              />
+            </div>
+          </div>
+          <div>
+            <label className={LABEL_CLASS}>Entrega compartilhada vinculada (opcional)</label>
+            <select
+              className={INPUT_CLASS}
+              value={novoMarcoForm.entregaVinculadaId}
+              onChange={(e) =>
+                setNovoMarcoForm({ ...novoMarcoForm, entregaVinculadaId: e.target.value })
+              }
+            >
+              <option value="">Sem vínculo</option>
+              {entregas.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.codigo} — {e.titulo}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className={LABEL_CLASS}>Descrição</label>
+            <textarea
+              rows={2}
+              className={INPUT_CLASS}
+              value={novoMarcoForm.descricao}
+              onChange={(e) => setNovoMarcoForm({ ...novoMarcoForm, descricao: e.target.value })}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setModalNovoMarco(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" variant="primary" disabled={isBusy}>
+              Criar marco
+            </Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={modalEntrega}
+        onClose={() => setModalEntrega(false)}
+        title="Nova entrega compartilhada"
+        subtitle="Selecione ao menos dois setores envolvidos."
+      >
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!entregaForm.titulo.trim() || entregaForm.setoresEnvolvidos.length < 2) return;
+            const ok = await onCreateSharedDelivery?.(entregaForm);
+            if (!ok) return;
+            setEntregaForm({
+              titulo: '',
+              resumo: '',
+              setoresEnvolvidos: ['mecanica-naval', 'eletrica'],
+              requisitos: ''
+            });
+            setModalEntrega(false);
+          }}
+          className="space-y-4"
+        >
+          <div>
+            <label className={LABEL_CLASS}>Título</label>
+            <input
+              required
+              className={INPUT_CLASS}
+              value={entregaForm.titulo}
+              onChange={(e) => setEntregaForm({ ...entregaForm, titulo: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLASS}>Resumo</label>
+            <textarea
+              rows={2}
+              className={INPUT_CLASS}
+              value={entregaForm.resumo}
+              onChange={(e) => setEntregaForm({ ...entregaForm, resumo: e.target.value })}
+            />
+          </div>
+          <div>
+            <label className={LABEL_CLASS}>Setores envolvidos (mín. 2)</label>
+            <div className="flex flex-wrap gap-1.5">
+              {SETORES_OFICIAIS.map((s) => {
+                const checked = entregaForm.setoresEnvolvidos.includes(s.id);
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onClick={() =>
+                      setEntregaForm((prev) => ({
+                        ...prev,
+                        setoresEnvolvidos: checked
+                          ? prev.setoresEnvolvidos.filter((id) => id !== s.id)
+                          : [...prev.setoresEnvolvidos, s.id]
+                      }))
+                    }
+                    className={cn(
+                      'rounded-full border px-3 py-1 text-xs font-medium cursor-pointer transition-colors',
+                      checked
+                        ? 'border-[#024ED7] bg-[#024ED7]/10 text-[#024ED7]'
+                        : 'border-slate-200 bg-white text-slate-600'
+                    )}
+                  >
+                    {s.nome}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <label className={LABEL_CLASS}>Requisitos (1 por linha)</label>
+            <textarea
+              rows={3}
+              className={INPUT_CLASS}
+              value={entregaForm.requisitos}
+              onChange={(e) => setEntregaForm({ ...entregaForm, requisitos: e.target.value })}
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" onClick={() => setModalEntrega(false)}>
+              Cancelar
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              disabled={isBusy || entregaForm.setoresEnvolvidos.length < 2}
+            >
+              Criar entrega
+            </Button>
+          </div>
+        </form>
       </Modal>
     </div>
   );

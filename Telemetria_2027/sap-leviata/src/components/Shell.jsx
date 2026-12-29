@@ -1,8 +1,8 @@
 import React, { useState } from 'react';
-import { Bell, Check, ChevronDown, LogOut, Menu, RotateCcw, UserCheck, X } from 'lucide-react';
+import { Bell, ChevronDown, LogOut, Menu, UserCheck, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn, formatDateShort } from '../lib/cn';
-import { isCapitao, isDiretoria } from '../lib/permissions';
+import { hasGlobalAccess, isCapitao, isDiretoria } from '../lib/permissions';
 import leviataLogo from '../assets/logo-leviata-white.png';
 
 function buildNavItems(user) {
@@ -14,11 +14,13 @@ function buildNavItems(user) {
     { id: 'compras', label: 'Compras' },
     { id: 'estoque', label: 'Estoque' }
   ];
-  if (isDiretoria(user)) {
+  if (isDiretoria(user) || hasGlobalAccess(user)) {
     base.push({ id: 'membros', label: 'Membros' });
+  }
+  if (isDiretoria(user)) {
     base.push({ id: 'diretoria', label: 'Diretoria' });
   }
-  if (isCapitao(user)) {
+  if (hasGlobalAccess(user)) {
     base.push({ id: 'projeto', label: 'Visão do Projeto' });
   }
   return base;
@@ -30,10 +32,10 @@ function LeviataLogo() {
       <div className="grid size-10 shrink-0 place-items-center rounded-xl bg-[#024ED7] shadow-sm">
         <img src={leviataLogo} alt="" className="size-8 object-contain" />
       </div>
-      <div className="leading-tight">
-        <p className="text-base font-extrabold tracking-tight text-slate-900">SAP Leviatã</p>
+      <div className="leading-tight max-[260px]:hidden">
+        <p className="text-base font-extrabold tracking-tight text-slate-900">Portal Leviatã</p>
         <p className="mt-0.5 text-[10px] font-semibold text-slate-600">
-          UEA · Protótipo
+          UEA · Portal
         </p>
       </div>
     </div>
@@ -44,10 +46,10 @@ export function Shell({
   activeView,
   onNavigate,
   currentUser,
-  users,
-  onSwitchUser,
   onLogout,
-  onResetDemo,
+  refDate,
+  isCustomRefDate = false,
+  onChangeRefDate,
   avisos = [],
   onMarkAlertsRead,
   onClickAlert,
@@ -66,6 +68,7 @@ export function Shell({
         <div className="mx-auto flex h-[4.5rem] max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
           <button
             type="button"
+            aria-label="Portal Leviatã"
             onClick={() => onNavigate(isCapitao(currentUser) ? 'projeto' : 'inicio')}
             className="shrink-0 text-left cursor-pointer"
           >
@@ -103,7 +106,7 @@ export function Shell({
 
           <div className="flex items-center gap-2">
             {/* Sino de avisos */}
-            <div className="sm:relative">
+            {onClickAlert && <div className="sm:relative">
               <button
                 type="button"
                 onClick={() => {
@@ -182,7 +185,7 @@ export function Shell({
                   </>
                 )}
               </AnimatePresence>
-            </div>
+            </div>}
 
             <div className="relative hidden xl:block">
               <button
@@ -198,7 +201,7 @@ export function Shell({
                     {currentUser.nome}
                   </p>
                   <p className="text-[11px] text-slate-500 truncate">
-                    {currentUser.setor} › {currentUser.subsetor} · {currentUser.cargo}
+                    {currentUser.setor}{currentUser.subsetor ? ` › ${currentUser.subsetor}` : ''} · {currentUser.cargo}
                   </p>
                 </div>
                 <ChevronDown className="h-3.5 w-3.5 text-slate-400 shrink-0" />
@@ -218,64 +221,50 @@ export function Shell({
                       <div className="px-2.5 py-2 border-b border-slate-100">
                         <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
                           <UserCheck className="h-3.5 w-3.5" />
-                          Simular conta (dados fictícios)
+                          Conectado ao servidor
                         </p>
                       </div>
-                      <div className="mt-1 space-y-0.5 max-h-80 overflow-y-auto">
-                        {users.filter((u) => u.ativo !== false).map((u) => {
-                          const selected = u.id === currentUser.id;
-                          return (
+                      <div className="mt-2 border-t border-slate-100 pt-2 space-y-2">
+                        {onChangeRefDate && (
+                          <div className="px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-100 space-y-1.5">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500">
+                                Data de referência
+                              </span>
+                              {isCustomRefDate && (
+                                <button
+                                  type="button"
+                                  onClick={() => onChangeRefDate(null)}
+                                  className="text-[10px] font-medium text-[#024ED7] hover:underline cursor-pointer"
+                                >
+                                  Usar hoje
+                                </button>
+                              )}
+                            </div>
+                            <input
+                              type="date"
+                              aria-label="Data de referência"
+                              value={refDate || ''}
+                              onChange={(e) => onChangeRefDate(e.target.value || null)}
+                              className="w-full rounded-md border border-slate-200 bg-white px-2 py-1 text-[11px] font-mono-tech text-slate-800"
+                            />
+                          </div>
+                        )}
+                        <div className="space-y-0.5">
+                          {onLogout && (
                             <button
-                              key={u.id}
                               type="button"
                               onClick={() => {
-                                onSwitchUser(u.id);
+                                onLogout();
                                 setProfileOpen(false);
                               }}
-                              className={cn(
-                                'w-full flex items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left transition-colors cursor-pointer',
-                                selected ? 'bg-[#024ED7]/8' : 'hover:bg-slate-50'
-                              )}
+                              className="w-full flex items-center gap-2 rounded-lg min-h-11 px-2.5 py-2 text-xs text-red-600 hover:bg-red-50 cursor-pointer"
                             >
-                              <div className="min-w-0">
-                                <p className="text-xs font-semibold text-slate-900 truncate">
-                                  {u.nome}{' '}
-                                  <span className="font-normal text-[#024ED7]">· {u.cargo}</span>
-                                </p>
-                                <p className="text-[11px] text-slate-500 truncate">
-                                  {u.setor} › {u.subsetor}
-                                </p>
-                              </div>
-                              {selected && <Check className="h-4 w-4 text-[#024ED7] shrink-0" />}
+                              <LogOut className="h-3.5 w-3.5" />
+                              Sair (tela de login)
                             </button>
-                          );
-                        })}
-                      </div>
-                      <div className="mt-2 border-t border-slate-100 pt-2 space-y-0.5">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            onResetDemo();
-                            setProfileOpen(false);
-                          }}
-                          className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-slate-600 hover:bg-slate-50 hover:text-slate-900 cursor-pointer"
-                        >
-                          <RotateCcw className="h-3.5 w-3.5" />
-                          Restaurar dados de demonstração
-                        </button>
-                        {onLogout && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              onLogout();
-                              setProfileOpen(false);
-                            }}
-                            className="w-full flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs text-red-600 hover:bg-red-50 cursor-pointer"
-                          >
-                            <LogOut className="h-3.5 w-3.5" />
-                            Sair (tela de login)
-                          </button>
-                        )}
+                          )}
+                        </div>
                       </div>
                     </motion.div>
                   </>
@@ -287,7 +276,7 @@ export function Shell({
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label={mobileMenuOpen ? 'Fechar menu' : 'Abrir menu'}
-              className="xl:hidden inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="xl:hidden inline-flex min-h-11 items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
             >
               {mobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
               Menu
@@ -330,35 +319,27 @@ export function Shell({
                 </div>
 
                 <div className="border-t border-slate-100 pt-3 space-y-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                    Perfil ativo (demo)
-                  </p>
-                  <select
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-800"
-                    value={currentUser.id}
-                    onChange={(e) => {
-                      onSwitchUser(e.target.value);
-                      setMobileMenuOpen(false);
-                    }}
-                  >
-                    {users.filter((u) => u.ativo !== false).map((u) => (
-                      <option key={u.id} value={u.id}>
-                        {u.nome} ({u.cargo}) — {u.setor} › {u.subsetor}
-                      </option>
-                    ))}
-                  </select>
+                  {onChangeRefDate && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <input
+                        type="date"
+                        aria-label="Data de referência"
+                        value={refDate || ''}
+                        onChange={(e) => onChangeRefDate(e.target.value || null)}
+                        className="flex-1 rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono-tech text-slate-800"
+                      />
+                      {isCustomRefDate && (
+                        <button
+                          type="button"
+                          onClick={() => onChangeRefDate(null)}
+                          className="text-xs font-medium text-[#024ED7] cursor-pointer"
+                        >
+                          Hoje
+                        </button>
+                      )}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onResetDemo();
-                        setMobileMenuOpen(false);
-                      }}
-                      className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 cursor-pointer"
-                    >
-                      <RotateCcw className="h-3.5 w-3.5" />
-                      Restaurar demo
-                    </button>
                     {onLogout && (
                       <button
                         type="button"
@@ -366,7 +347,7 @@ export function Shell({
                           onLogout();
                           setMobileMenuOpen(false);
                         }}
-                        className="inline-flex items-center gap-1.5 text-xs text-red-600 hover:text-red-700 cursor-pointer"
+                        className="inline-flex min-h-11 items-center gap-1.5 px-2 text-xs text-red-600 hover:text-red-700 cursor-pointer"
                       >
                         <LogOut className="h-3.5 w-3.5" />
                         Sair
