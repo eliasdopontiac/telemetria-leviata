@@ -3,7 +3,7 @@ export type Cargo = 'Membro' | 'Líder' | 'Gerente' | 'Capitão' | 'Desenvolvedo
 export interface SessionUser {
   id: string;
   nome: string;
-  email: string;
+  email: string | null;
   iniciais: string;
   dataNascimento: string | null;
   setorId: string;

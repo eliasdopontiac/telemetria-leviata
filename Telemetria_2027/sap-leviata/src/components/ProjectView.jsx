@@ -313,7 +313,7 @@ export function ProjectView({
                 onAddEtapa={onAddDeliveryStage}
                 onRemoveEtapa={onRemoveDeliveryStage}
                 onDeleteEntrega={onDeleteSharedDelivery}
-                marcoData={marcoVinculado?.data || resumoProjeto.marcos[0]?.data}
+                marcoData={marcoVinculado?.data}
               />
             );
           })

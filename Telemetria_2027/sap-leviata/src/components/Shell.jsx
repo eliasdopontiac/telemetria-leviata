@@ -2,13 +2,14 @@ import React, { useState } from 'react';
 import { Bell, ChevronDown, LogOut, Menu, UserCheck, X } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { cn, formatDateShort } from '../lib/cn';
-import { hasGlobalAccess, isCapitao, isDiretoria } from '../lib/permissions';
+import { hasGlobalAccess, isCapitao, isDiretoria, podeGerenciarDiretoria } from '../lib/permissions';
 import leviataLogo from '../assets/logo-leviata-white.png';
 
 function buildNavItems(user) {
   const base = [
     { id: 'inicio', label: 'Início' },
     { id: 'atividades', label: 'Atividades' },
+    { id: 'montagem', label: 'Montagem' },
     { id: 'calendario', label: 'Calendário' },
     { id: 'atas', label: 'Atas' },
     { id: 'compras', label: 'Compras' },
@@ -17,7 +18,7 @@ function buildNavItems(user) {
   if (isDiretoria(user) || hasGlobalAccess(user)) {
     base.push({ id: 'membros', label: 'Membros' });
   }
-  if (isDiretoria(user)) {
+  if (podeGerenciarDiretoria(user)) {
     base.push({ id: 'diretoria', label: 'Diretoria' });
   }
   if (hasGlobalAccess(user)) {

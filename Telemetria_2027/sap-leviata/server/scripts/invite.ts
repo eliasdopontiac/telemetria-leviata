@@ -46,8 +46,8 @@ async function run() {
 
     let targetId = id;
     if (targetId) {
-      const existing = await client.query<{ id: string }>(
-        'SELECT id FROM membros WHERE id = $1 LIMIT 1',
+      const existing = await client.query<{ id: string; email: string | null }>(
+        'SELECT id, email FROM membros WHERE id = $1 LIMIT 1',
         [targetId]
       );
       if (existing.rowCount === 0) {
@@ -66,6 +66,9 @@ async function run() {
           [targetId, nome, email, iniciais, setorId, subsetor, cargo, tokenHash, expiraEm.toISOString()]
         );
       } else {
+        if (!email && !existing.rows[0].email) {
+          throw new Error('Este membro ainda não tem e-mail real cadastrado. Informe --email=<email-real> antes de gerar o convite.');
+        }
         await client.query(
           `UPDATE membros
            SET email = COALESCE($2, email),

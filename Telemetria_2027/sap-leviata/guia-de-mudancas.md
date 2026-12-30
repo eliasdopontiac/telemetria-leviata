@@ -52,11 +52,42 @@ Membros atribuídos executam suas etapas e registram o progresso no checklist. A
 
 ### Diretoria
 
-A Diretoria reúne os Gerentes e Líderes dos setores para discutir o andamento geral do projeto. No portal, ela funciona como uma área compartilhada para pautas, atas e acompanhamento das decisões da Diretoria. O vínculo com o setor e o subsetor de origem continua identificando a atuação de cada Gerente ou Líder.
+A Diretoria reúne o Capitão, os Gerentes e os Líderes dos setores para discutir o andamento geral do projeto. No portal, ela funciona como uma área compartilhada para pautas, atas e acompanhamento das decisões da Diretoria. O vínculo com o setor e o subsetor de origem continua identificando a atuação de cada Gerente ou Líder.
 
 O painel da Diretoria deve reunir informações compartilhadas para acompanhamento do projeto. O acesso a registros internos de outros setores depende de uma regra específica de visibilidade.
 
+1. **Sugerir pauta.** Qualquer Líder, Gerente ou o Capitão pode incluir um assunto com título e um resumo do que precisa ser discutido ou decidido. O portal registra autoria, data e setor de origem quando houver. A sugestão aparece na fila da Diretoria assim que for salva.
+2. **Montar a reunião.** A agenda oferece a pauta fixa **Apresentação dos setores**, com uma caixa por setor cadastrado. Quem organiza marca apenas os setores que apresentarão naquela reunião. Cada seleção cria um item na agenda para o setor discutir o andamento das atividades, próximos prazos, bloqueios e decisões que precisa da Diretoria. O organizador define a ordem dessas apresentações e dos assuntos avulsos. Os assuntos avulsos adiados continuam na fila.
+3. **Registrar a decisão.** Ao discutir o assunto, a Diretoria registra a decisão na ata da reunião. Se houver trabalho a executar, o encaminhamento ganha responsável e prazo e pode ser vinculado a uma atividade do setor.
+
+O Capitão, os Líderes e os Gerentes podem trabalhar nas pautas e decisões da Diretoria e receber encaminhamentos como responsáveis. Um encaminhamento atribuído ao Capitão mantém seu vínculo com a Diretoria. Quando houver trabalho de um setor, a Diretoria pode vinculá-lo à atividade correspondente. O backend deve aplicar essas permissões e preservar a autoria e o histórico ao mudar a reunião, o responsável, o prazo, o status ou o desfecho.
+
+A seleção de setores fica salva por reunião. Os setores desmarcados ficam fora da agenda daquela reunião e podem ser selecionados nas próximas. A equipe pode abrir os cartões vinculados à apresentação conforme suas permissões. A ata registra as decisões e os encaminhamentos dos setores que efetivamente apresentaram.
+
 **Proposta para a visibilidade dentro do setor.** Permitir registros compartilhados com o setor inteiro e registros exclusivos de um subsetor. Por exemplo, um cronograma do Marketing pode ser compartilhado com os dois subsetores, enquanto uma ata interna da Produção Audiovisual pode ficar restrita a esse subsetor. A equipe precisa validar essa regra antes de aplicá-la aos dados reais.
+
+### Mapa de montagem do Poraquê
+
+A aba **Montagem** abre com a **vista superior do Poraquê inteiro**, derivada do modelo existente. As regiões são identificadas no desenho. Ao tocar na área da caixa elétrica ou do volante, a vista amplia e centraliza a região escolhida, mantendo a orientação da embarcação. Os pontos do conjunto aparecem em detalhe. O botão **Ver embarcação inteira** retorna à visão geral. [Modelo do Poraquê no site da equipe](../site-equipe/public/poraque.glb)
+
+No celular, a lista de regiões oferece o mesmo acesso por toque. Ao focar uma região, os detalhes aparecem abaixo do desenho. No computador, podem aparecer ao lado. A transição respeita a preferência por movimento reduzido.
+
+O controle **Opacidade das placas** revela os cascos sob as placas solares. Líderes, Gerentes e Capitão podem adicionar pinos. Em **Adicionar pino**, a pessoa toca ou clica na posição, confere a marca de prévia, dá um nome ao conjunto e pode vincular uma atividade. Em **Reposicionar**, o mapa mantém o nome e os vínculos do pino. O servidor salva a posição, verifica a versão e registra a alteração no histórico.
+
+Ao selecionar um ponto, o membro vê **o que precisa estar pronto antes da montagem**, o que já foi confirmado, quais atividades ou materiais faltam, quem está responsável e o próximo prazo. Cada ponto aponta para os cartões e entregas compartilhadas já registrados. O responsável atualiza a atividade no quadro e o mapa reflete a mudança. Desenhos, fotos de conferência ou documentos podem ser ligados ao item conforme o recurso de arquivos estiver disponível.
+
+| Estado no mapa | Significado |
+| --- | --- |
+| A conferir | Os pré-requisitos ainda precisam ser confirmados pelos setores envolvidos. |
+| Pendente ou bloqueado | Uma atividade, peça ou definição ainda falta. A tela identifica a pendência e o responsável quando houver. |
+| Pronto para montagem | Os pré-requisitos registrados foram cumpridos e alguém autorizado confirmou a preparação. |
+| Montado | A equipe registrou a montagem, com data e responsável. |
+
+Começar pela **caixa elétrica** e pelo **volante**. Para a caixa, a Mecânica Naval acompanha a medição e a fabricação, e a Elétrica acompanha os requisitos de passagem e fixação de cabos. Para o volante, o cartão da Elétrica sobre o conector já pede alinhamento com a Mecânica sobre a trava. Os responsáveis confirmam quais atividades realmente liberam cada montagem antes de cadastrar os vínculos. Depois, incluir convés, propulsão, bombas e outros conjuntos conforme o planejamento.
+
+O mapa oferece filtros por setor e estado e mostra os bloqueios antes dos itens prontos. O Capitão usa a visão geral para revisar a preparação e definir datas de teste. A confirmação de um conjunto no mapa registra a preparação ou a montagem daquele ponto.
+
+**Critério de aceite.** Ao abrir o mapa no celular, um líder consegue ampliar a região da caixa elétrica, identificar o conjunto bloqueado, abrir a atividade que o impede de avançar e voltar à vista superior inteira. Um conjunto sem confirmação permanece a conferir. A mudança de estado fica no histórico.
 
 ### Visão do Projeto do Capitão
 
@@ -155,6 +186,8 @@ No **Calendário**, Líderes e Gerentes podem marcar reuniões do próprio setor
 
 Cada pessoa registra a própria disponibilidade semanal e pode adicionar exceções para datas específicas. Na seção **Disponibilidade do setor**, Líderes e Gerentes consultam os horários de cada membro do próprio setor, com filtro por subsetor e período. Essa consulta fica disponível diretamente no Calendário, inclusive antes de criar um convite.
 
+A grade acadêmica do portal usa aulas de **50 minutos**, dentro da faixa de **07h30 a 21h20** no horário de Manaus. O cadastro de cada semestre deve informar os horários exatos de início, fim e intervalos. [Horários acadêmicos no plano de backend](./Plano-Backend.md#horários-acadêmicos-e-disponibilidade)
+
 Ao montar o convite, o calendário compara a disponibilidade declarada com os compromissos já marcados e destaca os horários em que todos os convidados podem participar. Horários sem informação aparecem como **Disponibilidade não informada**. Se houver conflito, o organizador vê quem está indisponível e pode ajustar os convidados, a duração ou o horário.
 
 A consulta mostra apenas os horários livres ou ocupados para o agendamento, sem exibir o motivo da indisponibilidade. A criação, a remarcação e o cancelamento da reunião geram avisos aos convidados e atualizam o evento no calendário de quem tem acesso.
@@ -195,7 +228,9 @@ A ficha usa os mesmos dados de atividades e disponibilidade do Calendário. Ao m
 - Depois do login, a página inicial mostra o vínculo da conta e abre no contexto do subsetor cadastrado.
 - Uma conta do Marketing recebe apenas registros, contagens, resultados de busca e arquivos autorizados para seu vínculo. Registros restritos de outro setor ficam inacessíveis.
 - Se a visibilidade por subsetor for aprovada, validar com duas contas do Marketing que ambas acessam um registro compartilhado com o setor e que apenas o subsetor autorizado acessa seu registro exclusivo.
-- Gerentes e Líderes de setores diferentes acessam as mesmas pautas e atas da Diretoria e continuam com seus respectivos vínculos setoriais.
+- O Capitão e os Gerentes e Líderes de setores diferentes acessam as mesmas pautas e atas da Diretoria. Cada um pode sugerir uma pauta, e o organizador consegue incluí-la na reunião sem perder a autoria.
+- A Diretoria atribui um encaminhamento ao Capitão. Ele consulta o prazo e atualiza o andamento. A mudança aparece para os participantes e fica no histórico com sua autoria.
+- O organizador marca apenas Elétrica e Mecânica Naval em uma reunião. A agenda mostra as duas apresentações e os assuntos avulsos selecionados. Uma reunião posterior pode ter outra seleção, e a primeira continua com sua agenda registrada.
 - O Capitão acessa **Visão do Projeto** no desktop e no celular e consegue identificar os próximos marcos, os bloqueios e os encaminhamentos e consultar o andamento de cada setor e subsetor.
 - Mecânica Naval e Elétrica Embarcada conseguem acompanhar a entrega da caixa elétrica. Cada setor atualiza suas próprias etapas, e ambos veem quando a fabricação libera a montagem. Essa colaboração dá acesso somente ao conteúdo compartilhado da entrega.
 - Uma mudança de prazo na fabricação da caixa aparece no quadro e no cronograma. Se a mudança ameaçar o teste na água, o painel do Capitão identifica o marco em risco e a dependência que o afeta.

@@ -39,7 +39,7 @@ const createInviteSchema = z.object({
 interface LoginMemberRow {
   id: string;
   nome: string;
-  email: string;
+  email: string | null;
   iniciais: string;
   data_nascimento: string | Date | null;
   setor_id: string;
@@ -62,7 +62,7 @@ function toSessionUser(row: LoginMemberRow): SessionUser {
   return {
     id: row.id,
     nome: row.nome,
-    email: row.email,
+    email: row.email ?? null,
     iniciais: row.iniciais,
     dataNascimento: dob,
     setorId: row.setor_id,
@@ -102,7 +102,7 @@ authRouter.post('/auth/login', async (req, res, next) => {
            m.tentativas_falhas, m.bloqueado_ate
          FROM membros m
          JOIN setores s ON s.id = m.setor_id
-         WHERE LOWER(m.email) = LOWER($1)
+         WHERE m.email IS NOT NULL AND LOWER(m.email) = LOWER($1)
          LIMIT 1`,
         [email]
       );
@@ -361,12 +361,13 @@ authRouter.post('/auth/convites', requireAuth, async (req, res, next) => {
     const userAgent = typeof req.headers['user-agent'] === 'string' ? req.headers['user-agent'] : null;
 
     const status = await withSystemTx(async (client) => {
-      const { rows } = await client.query<{ id: string; setor_id: string; ativo: boolean }>(
-        'SELECT id, setor_id, ativo FROM membros WHERE id = $1 LIMIT 1',
+      const { rows } = await client.query<{ id: string; setor_id: string; ativo: boolean; email: string | null }>(
+        'SELECT id, setor_id, ativo, email FROM membros WHERE id = $1 LIMIT 1',
         [parsed.data.membroId]
       );
       if (rows.length === 0 || !rows[0].ativo) return 'not_found' as const;
       if (!hasGlobalAccess(user) && rows[0].setor_id !== user.setorId) return 'forbidden' as const;
+      if (!rows[0].email) return 'missing_email' as const;
 
       await client.query(
         `UPDATE membros
@@ -396,6 +397,10 @@ authRouter.post('/auth/convites', requireAuth, async (req, res, next) => {
       res.status(403).json({ error: 'Você só pode gerar convites para membros do seu setor.' });
       return;
     }
+    if (status === 'missing_email') {
+      res.status(400).json({ error: 'Cadastre um e-mail real para este membro antes de gerar o convite.' });
+      return;
+    }
 
     res.status(201).json({
       membroId: parsed.data.membroId,
@@ -409,59 +414,6 @@ authRouter.post('/auth/convites', requireAuth, async (req, res, next) => {
 
 authRouter.get('/me', requireAuth, (req, res) => {
   res.json({ user: req.user });
-});
-
-authRouter.get('/membros', requireAuth, async (req, res, next) => {
-  try {
-    const user = req.user as SessionUser;
-    const global = hasGlobalAccess(user);
-    const membros = await withSystemTx(async (client) => {
-      const { rows } = await client.query<{
-        id: string;
-        nome: string;
-        email: string;
-        iniciais: string;
-        data_nascimento: string | Date | null;
-        setor_id: string;
-        setor_nome: string;
-        subsetor: string;
-        cargo: SessionUser['cargo'];
-        ativo: boolean;
-        permissoes: Record<string, boolean> | null;
-        tem_senha: boolean;
-      }>(
-        `SELECT
-           m.id, m.nome, m.email, m.iniciais, m.data_nascimento,
-           m.setor_id, s.nome AS setor_nome, m.subsetor, m.cargo,
-           m.ativo, m.permissoes, (m.senha_hash IS NOT NULL) AS tem_senha
-         FROM membros m
-         JOIN setores s ON s.id = m.setor_id
-         WHERE ($1::boolean = TRUE OR m.setor_id = $2)
-         ORDER BY m.nome ASC`,
-        [global, user.setorId]
-      );
-      return rows.map((r) => ({
-        id: r.id,
-        nome: r.nome,
-        email: r.email,
-        iniciais: r.iniciais,
-        dataNascimento:
-          r.data_nascimento instanceof Date
-            ? r.data_nascimento.toISOString().slice(0, 10)
-            : r.data_nascimento ?? null,
-        setorId: r.setor_id,
-        setor: r.setor_nome,
-        subsetor: r.subsetor || '',
-        cargo: r.cargo,
-        ativo: r.ativo,
-        permissoes: r.permissoes ?? {},
-        temSenha: Boolean(r.tem_senha)
-      }));
-    });
-    res.json({ membros });
-  } catch (err) {
-    next(err);
-  }
 });
 
 authRouter.post('/auth/logout', requireAuth, async (req, res, next) => {

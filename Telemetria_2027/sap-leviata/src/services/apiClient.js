@@ -23,6 +23,20 @@ async function request(path, options = {}) {
   return data;
 }
 
+export function apiListPinosMontagem(signal) {
+  return request('/api/montagem/pinos', { signal });
+}
+
+export function apiSavePinoMontagem(draft) {
+  const { id, nome, atividadeId, x, y, versao } = draft;
+  const editando = versao !== undefined;
+  const path = editando ? `/api/montagem/pinos/${encodeURIComponent(id)}` : '/api/montagem/pinos';
+  return request(path, {
+    method: editando ? 'PATCH' : 'POST',
+    body: JSON.stringify(editando ? { versao, x, y } : { id, nome, atividadeId: atividadeId || undefined, x, y })
+  });
+}
+
 export function apiMe() {
   return request('/api/me');
 }
@@ -63,8 +77,32 @@ export function apiListMembros() {
   return request('/api/membros');
 }
 
+export function apiCreateMembro(payload) {
+  return request('/api/membros', {
+    method: 'POST',
+    body: JSON.stringify(payload)
+  });
+}
+
+export function apiUpdateMembro(id, patch) {
+  return request(`/api/membros/${encodeURIComponent(id)}`, {
+    method: 'PATCH',
+    body: JSON.stringify(patch)
+  });
+}
+
+export function apiDeleteMembro(id) {
+  return request(`/api/membros/${encodeURIComponent(id)}`, {
+    method: 'DELETE'
+  });
+}
+
 export function apiListAtividades() {
   return request('/api/atividades');
+}
+
+export function apiListEventosCalendario() {
+  return request('/api/calendario/eventos');
 }
 
 export function apiCreateAtividade(payload) {

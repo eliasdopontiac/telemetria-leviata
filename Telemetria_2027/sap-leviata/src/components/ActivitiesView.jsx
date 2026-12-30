@@ -39,6 +39,7 @@ import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
 import { MemberSelect } from './MemberSelect';
 import { SharedDeliveryCard } from './SharedDeliveryCard';
 import { AnnualWeeksView } from './AnnualWeeksView';
+import { ActivitySectorTags } from './ActivitySectorTags';
 import { addDaysIso, cn, computeTimelineScale, formatDateShort, getCurrentLocalIso } from '../lib/cn';
 
 const STATUS_META = {
@@ -245,7 +246,6 @@ export function ActivitiesView({
   onNavigate
 }) {
   const today = refDate || getCurrentLocalIso();
-  const marcoRef = marcoData || addDaysIso(today, 5);
   const defaultDeadline = addDaysIso(today, 7);
   const [escopo, setEscopo] = useState(
     currentUser.cargo === 'Membro' && currentUser.subsetor ? 'subsetor' : 'setor'
@@ -742,7 +742,6 @@ export function ActivitiesView({
                         : checklistFeitas > 0
                           ? 'royal'
                           : 'neutral';
-                    const compartilhados = item.setoresCompartilhados || [];
                     const podeArrastar = podeGerenciarAtividade(currentUser, item);
                     return (
                       <button
@@ -783,6 +782,7 @@ export function ActivitiesView({
                         <p className="mt-2 text-sm font-semibold text-slate-900 leading-snug">
                           {item.titulo}
                         </p>
+                        <ActivitySectorTags activity={item} />
                         <div className="mt-3 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                           <span className="truncate">{item.responsavel}</span>
                           <span
@@ -801,7 +801,6 @@ export function ActivitiesView({
                         {(pendentes > 0 ||
                           item.ataId ||
                           checklistTotal > 0 ||
-                          compartilhados.length > 0 ||
                           item.prioridade === 'critica' ||
                           item.prioridade === 'alta' ||
                           item.caminhoCritico ||
@@ -855,12 +854,6 @@ export function ActivitiesView({
                               <Badge tone="sky">
                                 <FileText className="h-3 w-3" />
                                 Ata
-                              </Badge>
-                            )}
-                            {compartilhados.length > 0 && (
-                              <Badge tone="royal">
-                                <Link2 className="h-3 w-3" />
-                                {compartilhados.map((sid) => getSetorById(sid)?.nome.split(' ')[0] || sid).join(', ')}
                               </Badge>
                             )}
                           </div>
@@ -920,14 +913,7 @@ export function ActivitiesView({
                               Resultado
                             </Badge>
                           )}
-                          {(item.setoresCompartilhados || []).length > 0 && (
-                            <Badge tone="royal">
-                              <Link2 className="h-3 w-3" />
-                              {item.setoresCompartilhados
-                                .map((sid) => getSetorById(sid)?.nome.split(' ')[0] || sid)
-                                .join(', ')}
-                            </Badge>
-                          )}
+                          <ActivitySectorTags activity={item} />
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-600">{item.subsetor || 'Geral do setor'}</td>
@@ -955,14 +941,9 @@ export function ActivitiesView({
       ) : (
         <Card className="space-y-4">
           {(() => {
-            const scale = computeTimelineScale(
-              [
-                marcoRef,
-                ...filtradas.flatMap((i) => [i.inicio, i.prazo])
-              ].filter(Boolean),
-              2
-            );
-            const marcoPct = scale.percentOf(marcoRef);
+            const datas = [marcoData, ...filtradas.flatMap((i) => [i.inicio, i.prazo])].filter(Boolean);
+            const scale = datas.length > 0 ? computeTimelineScale(datas, 2) : null;
+            const marcoPct = marcoData && scale ? scale.percentOf(marcoData) : null;
             const groups =
               agruparGantt === 'setor'
                 ? SETORES_OFICIAIS.map((s) => ({
@@ -977,7 +958,7 @@ export function ActivitiesView({
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
                   <span className="font-semibold uppercase tracking-wider">
                     Cronograma ({hasGlobalAccess(currentUser) ? 'Todos os setores' : currentUser.setor} ·{' '}
-                    {formatDateShort(scale.minIso)} — {formatDateShort(scale.maxIso)})
+                    {scale ? `${formatDateShort(scale.minIso)} — ${formatDateShort(scale.maxIso)}` : 'Sem datas definidas'})
                   </span>
                   <div className="flex items-center gap-3">
                     <div className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5">
@@ -1002,9 +983,9 @@ export function ActivitiesView({
                         Por setor
                       </button>
                     </div>
-                    <span className="font-mono-tech text-[#FF6705]">
-                      Marco: Teste {formatDateShort(marcoRef)}
-                    </span>
+                    {marcoData && (
+                      <span className="font-mono-tech text-[#AD3C07]">Marco: {formatDateShort(marcoData)}</span>
+                    )}
                   </div>
                 </div>
 
@@ -1018,9 +999,9 @@ export function ActivitiesView({
                       )}
                       {group.items.map((item) => {
                         const meta = STATUS_META[item.status] || STATUS_META.a_fazer;
-                        const startIso = item.inicio || item.prazo || marcoRef;
+                        const startIso = item.inicio || item.prazo;
                         const endIso = item.prazo || startIso;
-                        const { leftPct, widthPct } = scale.spanPercent(startIso, endIso);
+                        const span = startIso && scale ? scale.spanPercent(startIso, endIso) : null;
                         return (
                           <button
                             key={item.id}
@@ -1033,14 +1014,15 @@ export function ActivitiesView({
                                 <span className="font-mono-tech text-slate-400 mr-2">{item.codigo}</span>
                                 {item.titulo}
                               </span>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <ActivitySectorTags activity={item} />
                                 <span className="font-mono-tech text-[11px] text-slate-500">
-                                  {formatDateShort(startIso)} → {formatDateShort(endIso)}
+                                  {startIso ? `${formatDateShort(startIso)} → ${formatDateShort(endIso)}` : 'Sem datas'}
                                 </span>
                                 <Badge tone={meta.tone}>{meta.label}</Badge>
                               </div>
                             </div>
-                            <div className="relative h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                            {span && <div className="relative h-2.5 w-full rounded-full bg-slate-100 overflow-hidden">
                               <div
                                 className={cn(
                                   'absolute top-0 bottom-0 rounded-full',
@@ -1049,13 +1031,13 @@ export function ActivitiesView({
                                   item.status === 'aguardando_material' && 'bg-[#FF6705]',
                                   item.status === 'a_fazer' && 'bg-slate-400'
                                 )}
-                                style={{ left: `${leftPct}%`, width: `${widthPct}%` }}
+                                style={{ left: `${span.leftPct}%`, width: `${span.widthPct}%` }}
                               />
-                              <div
+                              {marcoPct !== null && <div
                                 className="absolute top-0 bottom-0 w-0.5 bg-[#FF6705]"
                                 style={{ left: `${marcoPct}%` }}
-                              />
-                            </div>
+                              />}
+                            </div>}
                           </button>
                         );
                       })}
@@ -1094,7 +1076,7 @@ export function ActivitiesView({
               onAddEtapa={onAddDeliveryStage}
               onRemoveEtapa={onRemoveDeliveryStage}
               onDeleteEntrega={onDeleteSharedDelivery}
-              marcoData={marcoRef}
+              marcoData={marcoData}
             />
           ))}
         </div>
@@ -1307,6 +1289,7 @@ export function ActivitiesView({
         {atividadeAtual && (
           <div className="space-y-4">
             <div className="flex flex-wrap gap-2">
+              <ActivitySectorTags activity={atividadeAtual} />
               {atividadeAtual.visibilidade === 'subsetor' ? (
                 <Badge tone="violet">
                   <Lock className="h-3 w-3" />
@@ -1315,7 +1298,7 @@ export function ActivitiesView({
               ) : (
                 <Badge tone="neutral">
                   <Users className="h-3 w-3" />
-                  Compartilhada com {currentUser.setor}
+                  Visível ao setor responsável
                 </Badge>
               )}
               {atividadeAtual.entregaRegistrada && (
@@ -1328,15 +1311,6 @@ export function ActivitiesView({
                 <Badge tone="emerald">
                   <CheckCircle2 className="h-3 w-3" />
                   Encerrada em {formatDateShort(atividadeAtual.encerradaEm)}
-                </Badge>
-              )}
-              {(atividadeAtual.setoresCompartilhados || []).length > 0 && (
-                <Badge tone="royal">
-                  <Link2 className="h-3 w-3" />
-                  Compartilhada com:{' '}
-                  {atividadeAtual.setoresCompartilhados
-                    .map((sid) => getSetorById(sid)?.nome || sid)
-                    .join(', ')}
                 </Badge>
               )}
             </div>

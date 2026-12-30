@@ -55,7 +55,7 @@ export function clearSessionCookie(res: Response): void {
 interface MemberRow {
   id: string;
   nome: string;
-  email: string;
+  email: string | null;
   iniciais: string;
   data_nascimento: string | Date | null;
   setor_id: string;
@@ -74,7 +74,7 @@ function mapMemberRow(row: MemberRow): SessionUser {
   return {
     id: row.id,
     nome: row.nome,
-    email: row.email,
+    email: row.email ?? null,
     iniciais: row.iniciais,
     dataNascimento: dob,
     setorId: row.setor_id,

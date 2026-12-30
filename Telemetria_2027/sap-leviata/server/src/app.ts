@@ -2,7 +2,10 @@ import express, { type ErrorRequestHandler } from 'express';
 import cookieParser from 'cookie-parser';
 import { getPool, isDatabaseConfigured } from './db.js';
 import { authRouter } from './modules/auth/routes.js';
+import { membrosRouter } from './modules/membros/routes.js';
 import { atividadesRouter } from './modules/atividades/routes.js';
+import { calendarioRouter } from './modules/calendario/routes.js';
+import { montagemRouter } from './modules/montagem/routes.js';
 import { painelRouter } from './modules/painel/routes.js';
 
 const app = express();
@@ -41,7 +44,10 @@ app.get('/api/health', async (_req, res) => {
 });
 
 app.use('/api', authRouter);
+app.use('/api', membrosRouter);
 app.use('/api', atividadesRouter);
+app.use('/api', calendarioRouter);
+app.use('/api', montagemRouter);
 app.use('/api', painelRouter);
 
 app.use('/api', (_req, res) => {

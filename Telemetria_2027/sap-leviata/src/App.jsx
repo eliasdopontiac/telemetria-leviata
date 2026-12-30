@@ -9,17 +9,21 @@ import {
   apiCicloAtividade,
   apiCreateAtividade,
   apiCreateInvite,
+  apiCreateMembro,
   apiDeleteAtividade,
   apiDeleteChecklist,
   apiDeleteComentario,
+  apiDeleteMembro,
   apiListAtividades,
+  apiListEventosCalendario,
   apiListMembros,
   apiLogin,
   apiLogout,
   apiMe,
   apiPatchAtividade,
   apiPatchChecklist,
-  apiSaveResultado
+  apiSaveResultado,
+  apiUpdateMembro
 } from './services/apiClient';
 import { Shell } from './components/Shell';
 import { Button, Card, ToastViewport } from './components/Ui';
@@ -27,6 +31,7 @@ import { obterResumoProjetoCapitao } from './services/sapService';
 
 const OverviewView = lazy(() => import('./components/OverviewView').then(m => ({ default: m.OverviewView })));
 const ActivitiesView = lazy(() => import('./components/ActivitiesView').then(m => ({ default: m.ActivitiesView })));
+const AssemblyView = lazy(() => import('./components/AssemblyView').then(m => ({ default: m.AssemblyView })));
 const CalendarView = lazy(() => import('./components/CalendarView').then(m => ({ default: m.CalendarView })));
 const MembersView = lazy(() => import('./components/MembersView').then(m => ({ default: m.MembersView })));
 const ProjectView = lazy(() => import('./components/ProjectView').then(m => ({ default: m.ProjectView })));
@@ -34,16 +39,17 @@ const LoginView = lazy(() => import('./components/LoginView').then(m => ({ defau
 const MODULOS_PENDENTES = { atas: 'Atas', compras: 'Compras', estoque: 'Estoque', diretoria: 'Diretoria' };
 
 async function carregarPortal(user) {
-  const [a, m] = await Promise.all([apiListAtividades(), apiListMembros()]);
+  const [a, m, e] = await Promise.all([apiListAtividades(), apiListMembros(), apiListEventosCalendario()]);
   if (!user || !Array.isArray(a?.atividades) || !Array.isArray(m?.membros)) {
     throw new Error('A API não retornou os dados esperados do portal.');
   }
-  return { user, atividades: a.atividades, membros: m.membros };
+  return { user, atividades: a.atividades, membros: m.membros, eventos: Array.isArray(e?.eventos) ? e.eventos : [] };
 }
 
 const VALID_VIEWS = [
   'inicio',
   'atividades',
+  'montagem',
   'calendario',
   'atas',
   'compras',
@@ -137,6 +143,19 @@ export default function App() {
     setPortal((prev) => prev && ({ ...prev, atividades: update(prev.atividades) }));
   }
 
+  function updateMembers(update) {
+    setPortal((prev) => {
+      if (!prev) return prev;
+      const nextMembros = update(prev.membros).sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
+      const updatedSelf = nextMembros.find((item) => item.id === prev.user?.id);
+      return {
+        ...prev,
+        membros: nextMembros,
+        user: updatedSelf ? { ...prev.user, ...updatedSelf } : prev.user
+      };
+    });
+  }
+
   async function runServerAction(action, message) {
     if (isBusy) return null;
     setIsBusy(true);
@@ -184,7 +203,7 @@ export default function App() {
   }
 
   const visiveis = useMemo(() => ({
-    atividades: portal?.atividades || [], eventos: [], atas: [], compras: [], entregasCompartilhadas: [], estoque: []
+    atividades: portal?.atividades || [], eventos: portal?.eventos || [], atas: [], compras: [], entregasCompartilhadas: [], estoque: []
   }), [portal]);
   const state = useMemo(() => ({
     ...visiveis, membros: portal?.membros || [], marcos: [], diretoria: { pautas: [] }
@@ -287,6 +306,9 @@ export default function App() {
                     onRemoveComment={(id, comentarioId) => runServerAction(() => apiDeleteComentario(id, comentarioId), 'Comentário excluído.')}
                   />
                 )}
+                {activeView === 'montagem' && (
+                  <AssemblyView atividades={visiveis.atividades} onOpenActivity={(id) => navigate('atividades', id)} />
+                )}
                 {activeView === 'calendario' && (
                   <CalendarView
                     currentUser={currentUser}
@@ -300,7 +322,46 @@ export default function App() {
                   />
                 )}
                 {activeView === 'membros' && (
-                  <MembersView currentUser={currentUser} state={state} isBusy={isBusy}
+                  <MembersView
+                    currentUser={currentUser}
+                    state={state}
+                    isBusy={isBusy}
+                    onCreateMember={(payload) => runServerAction(async () => {
+                      const res = await apiCreateMembro(payload);
+                      if (res?.membro) {
+                        updateMembers((prev) => [...prev, res.membro]);
+                      }
+                      pushToast(
+                        res?.convitePath
+                          ? 'Membro cadastrado e link de convite gerado.'
+                          : 'Membro cadastrado.'
+                      );
+                      return res;
+                    })}
+                    onUpdateMember={(id, patch) => runServerAction(async () => {
+                      const res = await apiUpdateMembro(id, patch);
+                      if (res?.membro) {
+                        updateMembers((prev) => prev.map((item) => item.id === id ? res.membro : item));
+                      }
+                      return res;
+                    }, 'Dados do membro atualizados.')}
+                    onToggleMemberStatus={(id, ativo) => runServerAction(async () => {
+                      const res = await apiUpdateMembro(id, { ativo });
+                      if (res?.membro) {
+                        updateMembers((prev) => prev.map((item) => item.id === id ? res.membro : item));
+                      }
+                      return res;
+                    }, ativo ? 'Conta reativada.' : 'Conta desativada.')}
+                    onDeleteMember={(id) => runServerAction(async () => {
+                      await apiDeleteMembro(id);
+                      updateMembers((prev) => prev.filter((item) => item.id !== id));
+                      try {
+                        const result = await apiListAtividades();
+                        if (Array.isArray(result?.atividades)) updateActivities(() => result.atividades);
+                      } catch {
+                        // Recarga opcional de responsáveis vinculados.
+                      }
+                    }, 'Membro excluído.')}
                     onGenerateInvite={(id) => runServerAction(() => apiCreateInvite(id), 'Link de convite gerado.')}
                   />
                 )}

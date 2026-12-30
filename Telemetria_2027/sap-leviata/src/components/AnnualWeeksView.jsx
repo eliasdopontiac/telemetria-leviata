@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { addDaysIso, cn, formatDateShort } from '../lib/cn';
 import { Badge, Card, INPUT_CLASS } from './Ui';
+import { ActivitySectorTags } from './ActivitySectorTags';
 
 const MESES_ABREV = [
   'JAN', 'FEV', 'MAR', 'ABR', 'MAI', 'JUN',
@@ -412,6 +413,7 @@ export function AnnualWeeksView({
                       >
                         {at.titulo}
                       </button>
+                      <ActivitySectorTags activity={at} />
                     </td>
                     <td className="border-r border-slate-200 px-2 py-2 whitespace-nowrap">
                       <Badge tone={pMeta.tone}>{pMeta.label}</Badge>
@@ -480,7 +482,7 @@ export function AnnualWeeksView({
           </summary>
           <ul className="mt-2 space-y-1.5">
             {semPrazo.map((at) => (
-              <li key={at.id}>
+              <li key={at.id} className="flex flex-wrap items-center gap-2">
                 <button
                   type="button"
                   onClick={() => onOpenActivity(at.id)}
@@ -488,6 +490,7 @@ export function AnnualWeeksView({
                 >
                   {at.codigo} · {at.titulo}
                 </button>
+                <ActivitySectorTags activity={at} />
               </li>
             ))}
           </ul>

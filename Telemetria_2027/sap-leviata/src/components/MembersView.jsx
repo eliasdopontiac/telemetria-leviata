@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Cake, CalendarDays, Check, Copy, Link2, Search, Trash2, UserCheck, UserPlus } from 'lucide-react';
 import { DIAS_SEMANA, getSetorById, SETORES_OFICIAIS, TURNOS_SEMANA } from '../data/estruturaEquipe';
-import { hasGlobalAccess, podeGerenciarMembros } from '../lib/permissions';
+import { hasGlobalAccess, isDesenvolvedor, podeGerenciarMembros } from '../lib/permissions';
 import { Badge, Button, Card, INPUT_CLASS, LABEL_CLASS, Modal } from './Ui';
 import { cn, formatDateShort } from '../lib/cn';
 
@@ -45,6 +45,7 @@ export function MembersView({
   const [copiedInvite, setCopiedInvite] = useState(false);
 
   const ehCapitao = hasGlobalAccess(currentUser);
+  const ehDev = isDesenvolvedor(currentUser);
   const setorInfo = getSetorById(currentUser.setorId);
   const subsetores = ehCapitao
     ? (setorFiltro !== 'Todos' ? getSetorById(setorFiltro)?.subsetores || [] : [])
@@ -58,8 +59,9 @@ export function MembersView({
     email: '',
     dataNascimento: '',
     setorId: ehCapitao ? 'eletrica' : currentUser.setorId,
-    subsetor: ehCapitao ? 'Potência' : (subsetores[0] || currentUser.subsetor),
-    cargo: 'Membro'
+    subsetor: ehCapitao ? '' : (subsetores[0] || currentUser.subsetor),
+    cargo: 'Membro',
+    gerarConvite: true
   });
 
   const membrosSetor = (state.membros || []).filter((m) =>
@@ -108,17 +110,31 @@ export function MembersView({
 
   async function submitNovo(e) {
     e.preventDefault();
-    if (!novoForm.nome.trim() || !novoForm.email.trim()) return;
-    const ok = await onCreateMember?.(novoForm);
-    if (!ok) return;
+    if (!novoForm.nome.trim()) return;
+    if (novoForm.gerarConvite && !novoForm.email.trim()) return;
+    const res = await onCreateMember?.(novoForm);
+    if (!res) return;
+    const createdId = res?.membro?.id;
+    if (createdId) {
+      setSelecionadoId(createdId);
+      if (res?.convitePath) {
+        setCopiedInvite(false);
+        setInviteInfo({
+          membroId: createdId,
+          url: `${window.location.origin}${res.convitePath}`,
+          expiraEm: res.expiraEm
+        });
+      }
+    }
     const resetSetor = ehCapitao ? 'eletrica' : currentUser.setorId;
     setNovoForm({
       nome: '',
       email: '',
       dataNascimento: '',
       setorId: resetSetor,
-      subsetor: getSetorById(resetSetor)?.subsetores[0] || currentUser.subsetor,
-      cargo: 'Membro'
+      subsetor: ehCapitao ? '' : (getSetorById(resetSetor)?.subsetores[0] || currentUser.subsetor),
+      cargo: 'Membro',
+      gerarConvite: true
     });
     setModalNovo(false);
   }
@@ -194,6 +210,8 @@ export function MembersView({
           <option value="Membro">Membro</option>
           <option value="Gerente">Gerente</option>
           <option value="Líder">Líder</option>
+          {ehCapitao && <option value="Capitão">Capitão</option>}
+          {ehCapitao && <option value="Desenvolvedor">Desenvolvedor</option>}
         </select>
       </div>
 
@@ -227,6 +245,7 @@ export function MembersView({
                   <p className="text-sm font-semibold text-slate-900 truncate">{m.nome}</p>
                   <p className="text-xs text-slate-500 truncate">
                     {[m.subsetor, m.cargo].filter(Boolean).join(' · ')}
+                    {!m.temSenha && m.ativo !== false ? ' · Aguardando convite' : ''}
                   </p>
                 </div>
                 {inativo ? (
@@ -255,17 +274,23 @@ export function MembersView({
                     {ativo.iniciais}
                   </div>
                   <div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       <h2 className="text-lg font-semibold text-slate-900">{ativo.nome}</h2>
-                      {ativo.ativo === false && <Badge tone="orange">Conta desativada</Badge>}
+                      {ativo.ativo === false ? (
+                        <Badge tone="orange">Conta desativada</Badge>
+                      ) : ativo.temSenha ? (
+                        <Badge tone="emerald">Conta ativa</Badge>
+                      ) : (
+                        <Badge tone="neutral">Aguardando convite</Badge>
+                      )}
                     </div>
                     <p className="text-xs text-slate-500 flex items-center gap-1.5">
                       <UserCheck className="h-3.5 w-3.5 text-[#024ED7]" />
                       {ativo.setor}{ativo.subsetor ? ` › ${ativo.subsetor}` : ''} · {ativo.cargo}
                     </p>
-                    {ativo.email && (
-                      <p className="text-[11px] text-slate-400 mt-0.5">{ativo.email}</p>
-                    )}
+                    <p className="text-[11px] text-slate-400 mt-0.5">
+                      {ativo.email || 'E-mail ainda não cadastrado'}
+                    </p>
                     {ativo.dataNascimento && (
                       <div className="mt-1.5">
                         <Badge tone="pink">
@@ -283,7 +308,8 @@ export function MembersView({
                       <Button
                         variant="secondary"
                         size="sm"
-                        disabled={isBusy}
+                        disabled={isBusy || !ativo.email}
+                        title={!ativo.email ? 'Cadastre um e-mail real para gerar convite' : undefined}
                         onClick={async () => {
                           setCopiedInvite(false);
                           const res = await onGenerateInvite(ativo.id);
@@ -399,7 +425,8 @@ export function MembersView({
                       <label className={LABEL_CLASS}>E-mail</label>
                       <input
                         type="email"
-                        required
+                        required={Boolean(ativo.temSenha)}
+                        placeholder="nome@dominio.com"
                         className={cn(INPUT_CLASS, 'py-1.5 text-xs')}
                         value={editVinculo.email}
                         onChange={(e) => setEditVinculo({ ...editVinculo, email: e.target.value })}
@@ -411,7 +438,7 @@ export function MembersView({
                       <div>
                         <label className={LABEL_CLASS}>Setor</label>
                         <select
-                          disabled={ativo.cargo === 'Capitão' || ativo.cargo === 'Desenvolvedor'}
+                          disabled={ativo.cargo === 'Desenvolvedor' || (ativo.cargo === 'Capitão' && !ehDev) || editVinculo.cargo === 'Capitão'}
                           className={cn(INPUT_CLASS, 'py-1.5 text-xs disabled:opacity-60')}
                           value={editVinculo.setorId}
                           onChange={(e) => {
@@ -420,7 +447,7 @@ export function MembersView({
                             setEditVinculo({ ...editVinculo, setorId: nextSetor, subsetor: nextSub });
                           }}
                         >
-                          {ativo.setorId === 'equipe' && (
+                          {(ativo.setorId === 'equipe' || editVinculo.cargo === 'Capitão') && (
                             <option value="equipe">Equipe Leviatã</option>
                           )}
                           {SETORES_OFICIAIS.map((s) => (
@@ -432,13 +459,16 @@ export function MembersView({
                     <div>
                       <label className={LABEL_CLASS}>Subsetor</label>
                       <select
-                        disabled={ativo.cargo === 'Capitão' || ativo.cargo === 'Desenvolvedor'}
+                        disabled={ativo.cargo === 'Desenvolvedor' || (ativo.cargo === 'Capitão' && !ehDev)}
                         className={cn(INPUT_CLASS, 'py-1.5 text-xs disabled:opacity-60')}
                         value={editVinculo.subsetor}
                         onChange={(e) => setEditVinculo({ ...editVinculo, subsetor: e.target.value })}
                       >
                         <option value="">Geral do setor</option>
-                        {(getSetorById(editVinculo.setorId)?.subsetores || [editVinculo.subsetor]).map((s) => (
+                        {editVinculo.setorId === 'equipe' && (
+                          <option value="Coordenação Geral">Coordenação Geral</option>
+                        )}
+                        {(getSetorById(editVinculo.setorId)?.subsetores || []).map((s) => (
                           <option key={s} value={s}>{s}</option>
                         ))}
                       </select>
@@ -446,12 +476,31 @@ export function MembersView({
                     <div>
                       <label className={LABEL_CLASS}>Cargo</label>
                       <select
-                        disabled={ativo.cargo === 'Capitão' || ativo.cargo === 'Desenvolvedor'}
+                        disabled={ativo.cargo === 'Desenvolvedor' || (ativo.cargo === 'Capitão' && !ehDev)}
                         className={cn(INPUT_CLASS, 'py-1.5 text-xs disabled:opacity-60')}
                         value={editVinculo.cargo}
-                        onChange={(e) => setEditVinculo({ ...editVinculo, cargo: e.target.value })}
+                        onChange={(e) => {
+                          const nextCargo = e.target.value;
+                          if (nextCargo === 'Capitão') {
+                            setEditVinculo({
+                              ...editVinculo,
+                              cargo: nextCargo,
+                              setorId: 'equipe',
+                              subsetor: 'Coordenação Geral'
+                            });
+                          } else {
+                            const nextSetor = editVinculo.setorId === 'equipe' ? 'eletrica' : editVinculo.setorId;
+                            const nextSub = editVinculo.setorId === 'equipe' ? '' : editVinculo.subsetor;
+                            setEditVinculo({
+                              ...editVinculo,
+                              cargo: nextCargo,
+                              setorId: nextSetor,
+                              subsetor: nextSub
+                            });
+                          }
+                        }}
                       >
-                        {ativo.cargo === 'Capitão' && (
+                        {(ativo.cargo === 'Capitão' || ehDev) && (
                           <option value="Capitão">Capitão</option>
                         )}
                         {ativo.cargo === 'Desenvolvedor' && (
@@ -568,7 +617,11 @@ export function MembersView({
         open={modalNovo}
         onClose={() => setModalNovo(false)}
         title="Cadastrar novo membro"
-        subtitle={`A conta será vinculada ao setor ${currentUser.setor}.`}
+        subtitle={
+          ehCapitao
+            ? 'Defina setor, cargo e e-mail para liberar o acesso ao portal.'
+            : `A conta será vinculada ao setor ${currentUser.setor}.`
+        }
       >
         <form onSubmit={submitNovo} className="space-y-4">
           <div>
@@ -576,18 +629,20 @@ export function MembersView({
             <input
               required
               className={INPUT_CLASS}
-              placeholder="Ex.: Gabriel Oliveira"
+              placeholder="Nome completo"
               value={novoForm.nome}
               onChange={(e) => setNovoForm({ ...novoForm, nome: e.target.value })}
             />
           </div>
           <div>
-            <label className={LABEL_CLASS}>E-mail institucional</label>
+            <label className={LABEL_CLASS}>
+              E-mail {novoForm.gerarConvite ? '' : '(opcional)'}
+            </label>
             <input
               type="email"
-              required
+              required={Boolean(novoForm.gerarConvite)}
               className={INPUT_CLASS}
-              placeholder="gabriel.oliveira@leviata.uea.edu.br"
+              placeholder="nome@dominio.com"
               value={novoForm.email}
               onChange={(e) => setNovoForm({ ...novoForm, email: e.target.value })}
             />
@@ -608,17 +663,21 @@ export function MembersView({
             <div>
               <label className={LABEL_CLASS}>Setor</label>
               <select
-                className={INPUT_CLASS}
+                disabled={novoForm.cargo === 'Capitão'}
+                className={cn(INPUT_CLASS, 'disabled:opacity-60')}
                 value={novoForm.setorId}
                 onChange={(e) => {
                   const nextSetor = e.target.value;
-                  const nextSub = getSetorById(nextSetor)?.subsetores[0] || '';
-                  setNovoForm({ ...novoForm, setorId: nextSetor, subsetor: nextSub });
+                  setNovoForm({ ...novoForm, setorId: nextSetor, subsetor: '' });
                 }}
               >
-                {SETORES_OFICIAIS.map((s) => (
-                  <option key={s.id} value={s.id}>{s.nome}</option>
-                ))}
+                {novoForm.cargo === 'Capitão' ? (
+                  <option value="equipe">Equipe Leviatã</option>
+                ) : (
+                  SETORES_OFICIAIS.map((s) => (
+                    <option key={s.id} value={s.id}>{s.nome}</option>
+                  ))
+                )}
               </select>
             </div>
           )}
@@ -630,6 +689,10 @@ export function MembersView({
                 value={novoForm.subsetor}
                 onChange={(e) => setNovoForm({ ...novoForm, subsetor: e.target.value })}
               >
+                <option value="">Geral do setor</option>
+                {novoForm.setorId === 'equipe' && (
+                  <option value="Coordenação Geral">Coordenação Geral</option>
+                )}
                 {(getSetorById(novoForm.setorId)?.subsetores || subsetores).map((s) => (
                   <option key={s} value={s}>{s}</option>
                 ))}
@@ -640,14 +703,43 @@ export function MembersView({
               <select
                 className={INPUT_CLASS}
                 value={novoForm.cargo}
-                onChange={(e) => setNovoForm({ ...novoForm, cargo: e.target.value })}
+                onChange={(e) => {
+                  const nextCargo = e.target.value;
+                  if (nextCargo === 'Capitão') {
+                    setNovoForm({
+                      ...novoForm,
+                      cargo: nextCargo,
+                      setorId: 'equipe',
+                      subsetor: 'Coordenação Geral'
+                    });
+                  } else {
+                    const nextSetor = novoForm.setorId === 'equipe' ? 'eletrica' : novoForm.setorId;
+                    const nextSub = novoForm.setorId === 'equipe' ? '' : novoForm.subsetor;
+                    setNovoForm({
+                      ...novoForm,
+                      cargo: nextCargo,
+                      setorId: nextSetor,
+                      subsetor: nextSub
+                    });
+                  }
+                }}
               >
                 <option value="Membro">Membro</option>
                 <option value="Gerente">Gerente</option>
                 <option value="Líder">Líder</option>
+                {ehDev && <option value="Capitão">Capitão</option>}
               </select>
             </div>
           </div>
+          <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer select-none">
+            <input
+              type="checkbox"
+              className="rounded border-slate-300 text-[#024ED7] focus:ring-[#024ED7]"
+              checked={Boolean(novoForm.gerarConvite)}
+              onChange={(e) => setNovoForm({ ...novoForm, gerarConvite: e.target.checked })}
+            />
+            Já gerar link de convite (72h) ao cadastrar
+          </label>
           <div className="flex justify-end gap-2">
             <Button variant="ghost" onClick={() => setModalNovo(false)}>
               Cancelar

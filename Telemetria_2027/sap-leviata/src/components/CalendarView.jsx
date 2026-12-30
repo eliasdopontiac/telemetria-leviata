@@ -29,6 +29,15 @@ const TIPO_META = {
   prazo: { label: 'Prazo de atividade', tone: 'violet' }
 };
 
+const ACADEMICO_CAT_META = {
+  feriado: { label: 'Feriado UEA', tone: 'rose', pill: 'bg-rose-100 text-rose-800' },
+  provas_finais: { label: 'Provas finais', tone: 'orange', pill: 'bg-orange-100 text-[#C2410C]' },
+  matricula: { label: 'Matrícula / Ajuste', tone: 'sky', pill: 'bg-amber-100 text-amber-900' },
+  trancamento: { label: 'Trancamento', tone: 'orange', pill: 'bg-amber-100 text-amber-900' },
+  periodo_letivo: { label: 'Período letivo', tone: 'emerald', pill: 'bg-teal-100 text-teal-800' },
+  recesso: { label: 'Recesso escolar', tone: 'neutral', pill: 'bg-slate-200/80 text-slate-700' }
+};
+
 const STATUS_ATIVIDADE_LABEL = {
   a_fazer: 'A fazer',
   em_andamento: 'Em andamento',
@@ -113,6 +122,7 @@ export function CalendarView({
   const [diaModalIso, setDiaModalIso] = useState(null);
   const [diaSelecionadoIso, setDiaSelecionadoIso] = useState(today);
   const [mostrarPrazos, setMostrarPrazos] = useState(true);
+  const [mostrarAcademico, setMostrarAcademico] = useState(true);
   const [confirmDeleteEv, setConfirmDeleteEv] = useState(false);
   const [eventoSelecionadoId, setEventoSelecionadoId] = useState(initialEventId);
   const [subsetorDispFiltro, setSubsetorDispFiltro] = useState('Todos');
@@ -200,9 +210,11 @@ export function CalendarView({
   }, [initialEventId]);
 
   const eventosCalendario = useMemo(() => {
-    const base = (visiveis.eventos || []).filter(
-      (e) => e.tipo !== 'aniversario' && e.tipo !== 'prazo'
-    );
+    const base = (visiveis.eventos || []).filter((e) => {
+      if (e.tipo === 'aniversario' || e.tipo === 'prazo') return false;
+      if (!mostrarAcademico && e.origem === 'uea_oficial') return false;
+      return true;
+    });
     const aniversarios = gerarEventosAniversario(membros, year);
     const prazos = mostrarPrazos
       ? (visiveis.atividades || [])
@@ -226,8 +238,12 @@ export function CalendarView({
             atrasada: Boolean(at.prazo < today && at.status !== 'concluida')
           }))
       : [];
-    return [...base, ...aniversarios, ...prazos].sort((a, b) => a.inicio.localeCompare(b.inicio));
-  }, [visiveis.eventos, visiveis.atividades, membros, year, mostrarPrazos, today]);
+    return [...base, ...aniversarios, ...prazos].sort((a, b) => {
+      const recA = a.categoria === 'recesso' ? 1 : 0;
+      const recB = b.categoria === 'recesso' ? 1 : 0;
+      return a.inicio.localeCompare(b.inicio) || recA - recB;
+    });
+  }, [visiveis.eventos, visiveis.atividades, membros, year, mostrarPrazos, mostrarAcademico, today]);
 
   const eventoAtual = eventoSelecionadoId
     ? eventosCalendario.find((e) => e.id === eventoSelecionadoId) || null
@@ -286,9 +302,31 @@ export function CalendarView({
     (e) => e.usuarioId === currentUser.id
   );
 
+  const monthStartIso = isoOf(year, monthIndex, 1);
+  const monthEndIso = isoOf(year, monthIndex, totalDays);
+
   function eventosNoDia(iso) {
-    return eventosCalendario.filter((e) => !e.cancelada && e.inicio <= iso && iso <= (e.fim || e.inicio));
+    return eventosCalendario
+      .filter((e) => !e.cancelada && e.inicio <= iso && iso <= (e.fim || e.inicio))
+      .sort((a, b) => {
+        const recA = a.categoria === 'recesso' ? 1 : 0;
+        const recB = b.categoria === 'recesso' ? 1 : 0;
+        if (recA !== recB) return recA - recB;
+        const ferA = a.categoria === 'feriado' ? 0 : 1;
+        const ferB = b.categoria === 'feriado' ? 0 : 1;
+        if (ferA !== ferB) return ferA - ferB;
+        return a.inicio.localeCompare(b.inicio);
+      });
   }
+
+  const eventosDoMes = useMemo(
+    () =>
+      eventosCalendario.filter((e) => {
+        const fim = e.fim || e.inicio;
+        return e.inicio <= monthEndIso && fim >= monthStartIso;
+      }),
+    [eventosCalendario, monthStartIso, monthEndIso]
+  );
 
   function diaTemConflito(iso) {
     const doDia = eventosNoDia(iso);
@@ -657,6 +695,20 @@ export function CalendarView({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  aria-pressed={mostrarAcademico}
+                  onClick={() => setMostrarAcademico((v) => !v)}
+                  className={cn(
+                    'inline-flex min-h-11 items-center gap-1.5 rounded-lg border px-2.5 text-xs font-medium cursor-pointer transition-colors sm:min-h-8',
+                    mostrarAcademico
+                      ? 'border-orange-200 bg-orange-50 text-[#C2410C]'
+                      : 'border-slate-200 bg-white text-slate-500 hover:bg-slate-50'
+                  )}
+                >
+                  <CalendarDays className="h-3.5 w-3.5" />
+                  UEA
+                </button>
+                <button
+                  type="button"
                   aria-pressed={mostrarPrazos}
                   onClick={() => setMostrarPrazos((v) => !v)}
                   className={cn(
@@ -773,7 +825,7 @@ export function CalendarView({
                           title={ev.titulo}
                           className={cn(
                             'w-full text-left truncate rounded px-1.5 py-0.5 text-[10px] font-medium cursor-pointer hover:opacity-80',
-                            ev.tipo === 'academico' && 'bg-orange-100 text-[#C2410C]',
+                            ev.tipo === 'academico' && (ACADEMICO_CAT_META[ev.categoria]?.pill || 'bg-orange-100 text-[#C2410C]'),
                             ev.tipo === 'teste' && 'bg-sky-100 text-sky-800',
                             ev.tipo === 'reuniao' && 'bg-blue-100 text-[#024ED7]',
                             ev.tipo === 'entrega' && 'bg-emerald-100 text-emerald-800',
@@ -811,7 +863,7 @@ export function CalendarView({
           <Card className="min-w-0 max-sm:p-3">
             <div className="flex items-center gap-2 mb-4">
               <CalendarDays className="h-4 w-4 text-[#024ED7]" />
-              <h2 className="hidden text-sm font-semibold text-slate-900 sm:block">Eventos visíveis</h2>
+              <h2 className="hidden text-sm font-semibold text-slate-900 sm:block">Eventos do mês</h2>
               <h2 aria-live="polite" className="text-sm font-semibold text-slate-900 sm:hidden">
                 {getWeekdayLabel(diaSelecionadoIso)} · {formatDateFull(diaSelecionadoIso)}
               </h2>
@@ -823,11 +875,15 @@ export function CalendarView({
               tabIndex={0}
               className="max-h-[min(45dvh,22rem)] space-y-3 overflow-y-auto px-0.5 pr-2 pb-0.5 [scrollbar-gutter:stable] sm:max-h-[min(60dvh,38rem)]"
             >
-              {!eventosCalendario.some((e) => e.inicio <= diaSelecionadoIso && diaSelecionadoIso <= (e.fim || e.inicio)) && (
+              {!eventosDoMes.some((e) => e.inicio <= diaSelecionadoIso && diaSelecionadoIso <= (e.fim || e.inicio)) && (
                 <p className="text-sm text-slate-500 sm:hidden">Nenhum evento neste dia.</p>
               )}
-              {eventosCalendario.map((ev) => {
+              {eventosDoMes.length === 0 && (
+                <p className="hidden text-sm text-slate-500 sm:block">Nenhum evento neste mês.</p>
+              )}
+              {eventosDoMes.map((ev) => {
                 const meta = TIPO_META[ev.tipo] || TIPO_META.reuniao;
+                const catMeta = ev.tipo === 'academico' ? ACADEMICO_CAT_META[ev.categoria] : null;
                 return (
                   <button
                     key={ev.id}
@@ -850,7 +906,9 @@ export function CalendarView({
                                 : ev.concluida
                                   ? 'emerald'
                                   : 'violet'
-                              : meta.tone
+                              : catMeta
+                                ? catMeta.tone
+                                : meta.tone
                         }
                       >
                         {!ev.cancelada && ev.tipo === 'aniversario' && (
@@ -867,10 +925,14 @@ export function CalendarView({
                               : ev.concluida
                                 ? 'Atividade concluída'
                                 : meta.label
-                            : meta.label}
+                            : catMeta
+                              ? catMeta.label
+                              : meta.label}
                       </Badge>
-                      <span className="font-mono-tech text-[10px] text-slate-500">
-                        {formatDateShort(ev.inicio)}
+                      <span className="font-mono-tech text-[10px] text-slate-500 whitespace-nowrap">
+                        {ev.fim && ev.fim !== ev.inicio
+                          ? `${formatDateShort(ev.inicio)} → ${formatDateShort(ev.fim)}`
+                          : formatDateShort(ev.inicio)}
                       </span>
                     </div>
                     <p className="text-sm font-medium text-slate-900">{ev.titulo}</p>
@@ -917,13 +979,24 @@ export function CalendarView({
         title={eventoAtual?.titulo || ''}
         subtitle={
           eventoAtual
-            ? `${formatDateFull(eventoAtual.inicio)}${eventoAtual.horario ? ` · ${eventoAtual.horario}` : ''}${eventoAtual.duracao ? ` · ${eventoAtual.duracao}` : ''}`
+            ? `${formatDateFull(eventoAtual.inicio)}${eventoAtual.fim && eventoAtual.fim !== eventoAtual.inicio ? ` a ${formatDateFull(eventoAtual.fim)}` : ''}${eventoAtual.horario ? ` · ${eventoAtual.horario}` : ''}${eventoAtual.duracao ? ` · ${eventoAtual.duracao}` : ''}`
             : ''
         }
       >
         {eventoAtual && (
           <div className="space-y-4">
             {eventoAtual.cancelada && <Badge tone="orange">Reunião cancelada</Badge>}
+            {eventoAtual.origem === 'uea_oficial' && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Badge tone={ACADEMICO_CAT_META[eventoAtual.categoria]?.tone || 'orange'}>
+                  <CalendarDays className="h-3 w-3" />
+                  {ACADEMICO_CAT_META[eventoAtual.categoria]?.label || 'UEA / Acadêmico'}
+                </Badge>
+                <span className="text-[11px] text-slate-500">
+                  Calendário Acadêmico Oficial UEA — Cursos de Graduação de Oferta Regular.
+                </span>
+              </div>
+            )}
             {eventoAtual.tipo === 'aniversario' && (
               <div className="flex flex-wrap items-center gap-2">
                 <Badge tone="pink">
@@ -1198,6 +1271,7 @@ export function CalendarView({
             {eventoAtual.tipo !== 'reuniao' &&
               eventoAtual.tipo !== 'aniversario' &&
               eventoAtual.tipo !== 'prazo' &&
+              eventoAtual.origem !== 'uea_oficial' &&
               (isCapitao(currentUser) ||
                 eventoAtual.setorId === currentUser.setorId ||
                 (eventoAtual.visibilidade === 'equipe' && isDiretoria(currentUser))) &&

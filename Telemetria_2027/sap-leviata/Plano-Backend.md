@@ -74,7 +74,7 @@ Os painéis usam a mesma base de atividades do Kanban e do cronograma. O calend�
 
 Usar **autenticação própria** (sem dependência de Google OAuth): login individual com **e-mail + senha (`scrypt` com salt aleatório)**, **convite único com validade de 72h** (hash SHA-256 no banco), **bloqueio temporário após 5 falhas seguidas (15 min)** e sessão persistida no PostgreSQL (cookie `HttpOnly; Secure; SameSite=Lax`). A API determina o cargo e o escopo pelo vínculo no banco — nunca por valor enviado pelo cliente. Validar cada leitura e escrita com RLS real (`SET LOCAL ROLE portal_app`, sem `BYPASSRLS`), inclusive acessos diretos por ID e consultas de resumo. O perfil ativo é determinado pela sessão do servidor.
 
-Líder e Gerente gerenciam o setor autorizado. O Capitão consulta todos os setores e pode corrigir prazos conforme o guia. O acesso entre setores se limita aos registros explicitamente compartilhados. Para os dados reais já levantados:
+Líder e Gerente gerenciam o setor autorizado. O Capitão consulta todos os setores, pode corrigir prazos conforme o guia e é responsável por definir e alterar as datas dos testes. A futura API de agenda deve reservar essas ações ao Capitão. O cronograma exibe marcos a partir de datas explicitamente registradas. O acesso entre setores se limita aos registros explicitamente compartilhados. Para os dados reais já levantados:
 - **Elétrica Embarcada:** `Rafael` (`Líder`), `Kamylly` (`Gerente`), `Rosangel Valentina`, `Gustavo Nunes`, `Ian Lopes` e `Caroline Nunes` (`Membro`). Resta confirmar os e-mails de login reais de cada um.
 - **Mecânica Naval:** `Felipe` (`Líder`, sem Gerente cadastrado), `Geovanna`, `Anandrea`, `Emanuelle`, `Paulo` e `Françoar` (`Membro`). [Guia de permissões do Portal](./guia-de-mudancas.md)
 
@@ -100,6 +100,26 @@ Líder e Gerente gerenciam o setor autorizado. O Capitão consulta todos os seto
 2. Usar chaves estáveis por origem e registro (`taiga-el-166`, `nv-com-01`, etc.). Uma nova execução insere apenas o que falta e relata divergências com registros já editados no portal.
 3. Se houver alterações feitas apenas no navegador, exportar os registros de cada perfil autorizado e reconciliar com a carga antes de definir o banco como referência oficial.
 4. Manter os arquivos brutos usados no levantamento fora do Git e do deploy (`.gitignore` + `.vercelignore`). Antes de disponibilizar o portal com dados reais, remover essas atividades do bundle estático do navegador e confirmar que uma visita sem sessão não recebe dados reais.
+
+## Horários acadêmicos e disponibilidade
+
+A referência informada para a UEA é de **50 minutos por aula**, com horários entre **07h30 e 21h20**, no horário de Manaus. A agenda deve usar a grade de início e fim de cada bloco do semestre, incluindo intervalos. A faixa diária e a duração da aula, por si só, deixam os horários exatos dos intervalos em aberto.
+
+O membro pode registrar os blocos em que tem aula e acrescentar exceções para datas específicas. Ao propor uma reunião ou um teste, o portal verifica se o intervalo se sobrepõe às aulas, aos compromissos e às exceções dos convidados. O organizador vê a disponibilidade, com **Livre**, **Ocupado** ou **Não informado**. Um horário sem aula cadastrada só aparece como livre se houver disponibilidade registrada.
+
+## Histórico dos testes
+
+Só o Capitão pode agendar, remarcar ou cancelar um teste. O teste mantém o mesmo identificador e os vínculos com suas atividades, atas e documentos durante todo o ciclo.
+
+| Ação | O que aparece no calendário | O que fica salvo no histórico |
+| --- | --- | --- |
+| Agendar | Teste na data e no horário definidos pelo Capitão. | Primeira data, horário, local se informados, autor e momento do registro. |
+| Remarcar | Teste na nova data. O detalhe identifica que houve remarcação. | Data e horário anteriores, novos valores, autor, momento da alteração e motivo. |
+| Cancelar | O teste sai da lista de próximos compromissos ativos. O registro continua consultável como **Cancelado**. | Última data e horário planejados, status anterior, autor, momento do cancelamento e motivo. |
+
+A API grava a mudança e a nova entrada de histórico na mesma transação do PostgreSQL. O autor vem da sessão e cada entrada é adicionada sem sobrescrever as anteriores. O cronograma usa a data vigente dos testes agendados. As atividades vinculadas conservam seus prazos próprios até serem alteradas explicitamente.
+
+**Teste de aceite.** Agendar um teste, remarcar duas vezes e cancelar. Reabrir o registro em outro dispositivo e conferir todas as datas, os motivos, a autoria e os vínculos. Uma tentativa de alteração por outro cargo deve ser recusada. Uma falha entre a atualização do teste e a gravação do histórico deve reverter a operação inteira.
 
 ## Sequência de desenvolvimento
 

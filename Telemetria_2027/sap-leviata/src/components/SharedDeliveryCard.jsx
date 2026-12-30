@@ -39,15 +39,14 @@ export function SharedDeliveryCard({
   });
 
   const podeGerir = podeGerenciarEntregaCompartilhada(currentUser);
-  const marcoRef = marcoData || entrega.etapas?.[entrega.etapas.length - 1]?.fim || today;
   const scale = computeTimelineScale(
     [
-      marcoRef,
+      marcoData,
       ...entrega.etapas.flatMap((e) => [e.inicio, e.fim])
     ].filter(Boolean),
     1
   );
-  const marcoPct = scale.percentOf(marcoRef);
+  const marcoPct = marcoData ? scale.percentOf(marcoData) : null;
 
   async function handleAddStage(e) {
     e.preventDefault();
@@ -59,7 +58,7 @@ export function SharedDeliveryCard({
       setorResponsavel: setoresIds[0],
       responsavel: currentUser?.nome || '',
       inicio: today,
-      fim: marcoRef,
+      fim: marcoData || today,
       dependeDe: ''
     });
     setShowAdd(false);
@@ -127,9 +126,9 @@ export function SharedDeliveryCard({
         <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500">
           <span className="font-semibold uppercase tracking-wider">Cronograma de etapas</span>
           <div className="flex items-center gap-3">
-            <span className="font-mono-tech text-[#FF6705]">
-              Marco: {formatDateShort(marcoRef)}
-            </span>
+            {marcoData && (
+              <span className="font-mono-tech text-[#AD3C07]">Marco: {formatDateShort(marcoData)}</span>
+            )}
             {podeGerir && onAddEtapa && (
               <Button variant="secondary" size="sm" onClick={() => setShowAdd((v) => !v)}>
                 <Plus className="h-3.5 w-3.5" />
@@ -325,11 +324,11 @@ export function SharedDeliveryCard({
                     )}
                     style={{ left: `${startPct}%`, width: `${widthPct}%` }}
                   />
-                  <div
+                  {marcoPct !== null && <div
                     className="absolute top-0 bottom-0 w-0.5 bg-[#FF6705]"
                     style={{ left: `${marcoPct}%` }}
-                    title={`Marco: ${formatDateShort(marcoRef)}`}
-                  />
+                    title={`Marco: ${formatDateShort(marcoData)}`}
+                  />}
                 </div>
               </div>
             );

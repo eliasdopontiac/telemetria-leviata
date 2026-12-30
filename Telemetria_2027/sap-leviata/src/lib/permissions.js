@@ -28,14 +28,14 @@ export function podeGerenciarMembros(usuario) {
 }
 
 export function podeGerenciarDiretoria(usuario) {
-  return isDiretoria(usuario);
+  return isDiretoria(usuario) || isCapitao(usuario);
 }
 
 export function podeAcessarRota(usuario, rota) {
   if (!usuario) return false;
   if (isDesenvolvedor(usuario)) return true;
   if (rota === 'membros') return isDiretoria(usuario) || isCapitao(usuario);
-  if (rota === 'diretoria') return isDiretoria(usuario);
+  if (rota === 'diretoria') return podeGerenciarDiretoria(usuario);
   if (rota === 'projeto') return isCapitao(usuario);
   return true;
 }
